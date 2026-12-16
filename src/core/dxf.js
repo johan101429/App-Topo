@@ -294,7 +294,8 @@ export function importarDXF(texto) {
         contar(importadas, e.type);
         continue;
       default:
-        contar(ignoradas, e.type);
+        // Los textos de las etiquetas de puntos se usan más abajo, no se cuentan como perdidos.
+        if (!(e.type === 'TEXT' && capa.startsWith('PUNTOS-'))) contar(ignoradas, e.type);
         continue;
     }
     if (nueva) {
