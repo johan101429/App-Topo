@@ -3,7 +3,7 @@
 // Pantalla principal: botón para abrir un CSV, resumen, visor 2D/3D
 // y herramientas de dibujo.
 // ─────────────────────────────────────────────────────────────
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { leerPNEZD, limites } from '../core/puntos.js';
 import VisorPuntos from './VisorPuntos.jsx';
 import { useDibujo } from './dibujo/useDibujo.js';
@@ -45,21 +45,35 @@ export default function App() {
     dibujo.cargar(p);
   }
 
-  // Al abrir la página, recuperamos el último trabajo guardado en este navegador.
-  const restaurado = useRef(false);
-  useEffect(() => {
-    if (restaurado.current) return;
-    restaurado.current = true;
-    const texto = leerAutoguardado();
-    if (!texto) return;
-    const r = textoAProyecto(texto);
-    if (r.proyecto) aplicarProyecto(r.proyecto);
-  });
+  // La app siempre arranca con un proyecto NUEVO (vacío). Si en este
+  // navegador quedó trabajo autoguardado, se ofrece el botón
+  // "Recuperar último trabajo" en vez de cargarlo solo.
+  const [hayRecuperable, setHayRecuperable] = useState(() => !!leerAutoguardado());
 
-  // Autoguardado: medio segundo después de cada cambio.
+  function recuperar() {
+    const r = textoAProyecto(leerAutoguardado() ?? '');
+    if (r.error) { setAvisoArchivo('No se pudo recuperar el último trabajo'); return; }
+    aplicarProyecto(r.proyecto);
+    setHayRecuperable(false);
+    setAvisoArchivo('Último trabajo recuperado');
+  }
+
+  // Deja todo en blanco. Lo anterior sigue en el autoguardado (se puede recuperar)
+  // hasta que se empiece a trabajar en el proyecto nuevo.
+  function nuevoProyecto() {
+    aplicarProyecto({ nombre: '', puntos: [] });
+    setHayRecuperable(!!leerAutoguardado());
+    setAvisoArchivo('Proyecto nuevo');
+  }
+
+  // Autoguardado: medio segundo después de cada cambio, solo si hay algo
+  // (así un proyecto vacío no borra el trabajo que se puede recuperar).
   useEffect(() => {
-    if (!restaurado.current) return;
-    const t = setTimeout(() => autoguardar(textoProyecto()), 500);
+    if (puntos.length === 0 && dibujo.entidades.length === 0) return;
+    const t = setTimeout(() => {
+      autoguardar(textoProyecto());
+      setHayRecuperable(false); // ya se está trabajando en otro proyecto
+    }, 500);
     return () => clearTimeout(t);
   }, [puntos, nombreArchivo, dibujo.entidades, dibujo.capas, dibujo.capaActual]);
 
@@ -170,7 +184,13 @@ export default function App() {
           </label>
         </div>
         {avisoArchivo && <p className="ayuda">{avisoArchivo}</p>}
-        <p className="ayuda">El trabajo también se guarda solo en este navegador.</p>
+        <div className="proyecto">
+          <button type="button" onClick={nuevoProyecto}>Nuevo proyecto</button>
+          {hayRecuperable && (
+            <button type="button" onClick={recuperar}>Recuperar último trabajo</button>
+          )}
+        </div>
+        <p className="ayuda">La app abre siempre un proyecto nuevo. Tu último trabajo queda guardado en este navegador para recuperarlo.</p>
 
         <label className="opcion">
           <input type="checkbox" checked={etiquetas} onChange={(e) => setEtiquetas(e.target.checked)} />
