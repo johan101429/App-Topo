@@ -5,6 +5,9 @@
 import { useState } from 'react';
 import { leerPNEZD, limites } from '../core/puntos.js';
 import VisorPuntos from './VisorPuntos.jsx';
+import './app.css';
+// "?raw" le pide a Vite el archivo como texto, para el botón de ejemplo.
+import csvEjemplo from '../../ejemplos/levantamiento-ejemplo.csv?raw';
 
 const fmt = (x) => x.toLocaleString('es-CO', { maximumFractionDigits: 3 });
 
@@ -13,28 +16,35 @@ export default function App() {
   const [puntos, setPuntos] = useState([]);
   const [errores, setErrores] = useState([]);
 
+  // Lee el texto de un CSV y guarda el resultado en el estado.
+  function cargarTexto(nombre, texto) {
+    const resultado = leerPNEZD(texto); // la lógica vive en core/
+    setNombreArchivo(nombre);
+    setPuntos(resultado.puntos);
+    setErrores(resultado.errores);
+  }
+
   // Se ejecuta cuando el usuario elige un archivo.
   async function alElegirArchivo(evento) {
     const archivo = evento.target.files[0];
     if (!archivo) return;
-    const texto = await archivo.text(); // leemos el archivo como texto
-    const resultado = leerPNEZD(texto); // la lógica vive en core/
-    setNombreArchivo(archivo.name);
-    setPuntos(resultado.puntos);
-    setErrores(resultado.errores);
+    cargarTexto(archivo.name, await archivo.text());
   }
 
   const lim = limites(puntos);
 
   return (
-    <div style={{ display: 'flex', height: '100vh', fontFamily: 'system-ui, sans-serif' }}>
-      <aside style={{ width: 300, padding: 16, overflowY: 'auto', borderRight: '1px solid #ccc' }}>
-        <h2 style={{ marginTop: 0 }}>App Topo</h2>
+    <div className="app">
+      <aside className="panel">
+        <h2>App Topo</h2>
         <label>
           Abrir CSV de puntos (P, N, E, Z, D):
           <br />
-          <input type="file" accept=".csv,.txt" onChange={alElegirArchivo} />
+          <input type="file" accept=".csv,.txt,text/csv,text/plain" onChange={alElegirArchivo} />
         </label>
+        <button type="button" onClick={() => cargarTexto('levantamiento-ejemplo.csv', csvEjemplo)}>
+          Cargar ejemplo
+        </button>
 
         {nombreArchivo && (
           <>
@@ -62,7 +72,7 @@ export default function App() {
         )}
       </aside>
 
-      <main style={{ flex: 1 }}>
+      <main className="visor">
         <VisorPuntos puntos={puntos} />
       </main>
     </div>
