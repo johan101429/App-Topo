@@ -57,7 +57,7 @@ describe('DXF', () => {
     // puntos con cota
     expect(r.puntos).toHaveLength(2);
     expect(r.puntos[0]).toMatchObject({ e: 1156100.25, n: 993000.5, z: 1450.123 });
-    expect(r.resumen.ignoradas.TEXT).toBe(5);
+    expect(r.resumen.ignoradas.TEXT).toBeUndefined(); // las etiquetas de puntos se aprovechan
     // número y descripción recuperados de los textos
     expect(r.puntos[0]).toMatchObject({ p: '1', d: 'BORDE VÍA' });
     expect(r.puntos[1]).toMatchObject({ p: '2', d: '' });
