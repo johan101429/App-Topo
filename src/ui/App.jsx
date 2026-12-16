@@ -12,6 +12,7 @@ import CapaDibujo from './dibujo/CapaDibujo.jsx';
 import PanelCapas from './dibujo/PanelCapas.jsx';
 import { proyectoATexto, textoAProyecto, nombreArchivo as nombreDeProyecto } from '../core/proyecto.js';
 import { guardarArchivo, autoguardar, leerAutoguardado } from './archivos.js';
+import { exportarDXF, importarDXF } from '../core/dxf.js';
 import './app.css';
 // "?raw" le pide a Vite el archivo como texto, para el botón de ejemplo.
 import csvEjemplo from '../../ejemplos/levantamiento-ejemplo.csv?raw';
@@ -65,6 +66,37 @@ export default function App() {
   async function guardarProyecto() {
     const error = await guardarArchivo(nombreDeProyecto(nombreArchivo), textoProyecto());
     setAvisoArchivo(error ?? 'Proyecto guardado en tu equipo');
+  }
+
+  // ── DXF: intercambio con AutoCAD, Civil 3D, QGIS... ──
+  async function exportarDxf() {
+    const texto = exportarDXF({ puntos, entidades: dibujo.entidades, capas: dibujo.capas });
+    const nombre = (nombreArchivo || 'dibujo').replace(/\.(csv|txt|json|dxf)$/i, '') + '.dxf';
+    const aviso = await guardarArchivo(nombre, texto);
+    setAvisoArchivo(aviso ?? `DXF guardado: ${nombre}`);
+  }
+
+  async function importarDxf(evento) {
+    const archivo = evento.target.files[0];
+    evento.target.value = '';
+    if (!archivo) return;
+    const r = importarDXF(await archivo.text());
+    if (r.error) { setAvisoArchivo(r.error); return; }
+    dibujo.agregar(r.entidades, r.capas);
+    // Los POINT del DXF se usan como puntos topográficos solo si no hay
+    // puntos cargados (para no duplicar un levantamiento ya abierto).
+    let notaPuntos = '';
+    if (r.puntos.length && puntos.length === 0) {
+      setPuntos(r.puntos);
+      setNombreArchivo(archivo.name);
+      notaPuntos = `, ${r.puntos.length} puntos`;
+    } else if (r.puntos.length) {
+      notaPuntos = ` (${r.puntos.length} puntos del DXF no se cargaron porque ya hay un levantamiento abierto)`;
+    }
+    const ignorados = Object.entries(r.resumen.ignoradas).map(([t, n]) => `${n} ${t}`).join(', ');
+    setAvisoArchivo(
+      `DXF importado: ${r.entidades.length} objetos${notaPuntos}.` + (ignorados ? ` No se importaron: ${ignorados}.` : ''),
+    );
   }
 
   async function abrirProyecto(evento) {
@@ -128,6 +160,13 @@ export default function App() {
           <label className="boton-archivo">
             Abrir proyecto
             <input type="file" accept=".json,application/json" onChange={abrirProyecto} />
+          </label>
+        </div>
+        <div className="proyecto">
+          <button type="button" onClick={exportarDxf}>Exportar DXF</button>
+          <label className="boton-archivo">
+            Importar DXF
+            <input type="file" accept=".dxf,image/vnd.dxf,application/dxf,application/octet-stream" onChange={importarDxf} />
           </label>
         </div>
         {avisoArchivo && <p className="ayuda">{avisoArchivo}</p>}

@@ -137,7 +137,19 @@ export function useDibujo(puntos) {
     setError(null);
   }
 
+  // Agrega objetos traídos de otro archivo (p. ej. un DXF). Se puede deshacer.
+  // Las capas nuevas se suman; las que ya existen conservan su color.
+  function agregar(nuevas, capasNuevas = []) {
+    const faltan = capasNuevas.filter((c) => !capas.some((x) => x.nombre === c.nombre));
+    if (faltan.length) setCapas([...capas, ...faltan]);
+    if (nuevas.length) {
+      setHistorial((h) => [...h, entidades]);
+      setEntidades([...entidades, ...nuevas]);
+    }
+  }
+
   return {
+    agregar,
     entidades,
     visibles,
     capas,
