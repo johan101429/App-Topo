@@ -4,6 +4,8 @@
 //
 // CONVENCIÓN DE COORDENADAS DEL DIBUJO (igual que AutoCAD y DXF):
 //   x = Este,  y = Norte   (en metros, coordenadas reales)
+//   z = Cota   (opcional: solo la tienen los vértices pegados a un
+//               punto topográfico; ver cotas.js)
 // Los ángulos se miden en grados, desde el Este y en sentido
 // antihorario (0° = Este, 90° = Norte), como en AutoCAD.
 //
@@ -17,7 +19,10 @@ export function distancia(a, b) {
 }
 
 export function puntoMedio(a, b) {
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  // Si ambos extremos tienen cota, el medio también (promedio).
+  if (typeof a.z === 'number' && typeof b.z === 'number') m.z = (a.z + b.z) / 2;
+  return m;
 }
 
 /** Punto a cierta distancia y ángulo (grados) desde `origen`. */

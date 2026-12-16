@@ -13,26 +13,33 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { segmentosDe } from '../../core/dibujo/entidades.js';
+import { cotaDeVertice } from '../../core/dibujo/cotas.js';
 
 const COLOR_DIBUJO = '#ffffff';
 const COLOR_PREVIA = '#4fc3f7';
 const COLOR_IMAN = '#ffd400';
 const SEGMENTOS_CIRCULO = 96;
+const TROZOS_TRAMO = 24; // en 3D, en cuántos pedazos se parte un tramo sin cota para seguir el terreno
 
 /**
  * Convierte entidades en una lista plana de coordenadas de escena
  * [x1,y1,z1, x2,y2,z2, ...] donde cada par de puntos es un tramo.
+ *
+ * `cotaDe(p)` dice a qué altura va cada punto:
+ *  - en 2D da igual (se mira desde arriba);
+ *  - en 3D es la cota del vértice o la del terreno (ver core/dibujo/cotas.js).
  */
-function aTramos(entidades, aEscena, cota) {
+function aTramos(entidades, aEscena, cotaDe, en3D) {
   const arr = [];
   const empujar = (a, b) => {
-    const va = aEscena(a.x, a.y, cota);
-    const vb = aEscena(b.x, b.y, cota);
+    const va = aEscena(a.x, a.y, cotaDe(a));
+    const vb = aEscena(b.x, b.y, cotaDe(b));
     arr.push(va.x, va.y, va.z, vb.x, vb.y, vb.z);
   };
   for (const ent of entidades) {
     if (ent.tipo === 'circulo') {
-      // Un círculo se dibuja como un polígono de muchos lados.
+      // Un círculo se dibuja como un polígono de muchos lados; en 3D
+      // cada lado se apoya sobre el terreno.
       const { centro: c, radio: r } = ent;
       for (let i = 0; i < SEGMENTOS_CIRCULO; i++) {
         const a1 = (i / SEGMENTOS_CIRCULO) * Math.PI * 2;
@@ -42,16 +49,33 @@ function aTramos(entidades, aEscena, cota) {
           { x: c.x + r * Math.cos(a2), y: c.y + r * Math.sin(a2) },
         );
       }
-    } else {
-      for (const [a, b] of segmentosDe(ent)) empujar(a, b);
+      continue;
+    }
+    for (const [a, b] of segmentosDe(ent)) {
+      const conCota = typeof a.z === 'number' && typeof b.z === 'number';
+      if (!en3D || conCota) {
+        // Ambos extremos tienen cota real: tramo recto en 3D (como una polilínea 3D).
+        empujar(a, b);
+      } else {
+        // Falta alguna cota: partimos el tramo en pedazos que siguen el terreno.
+        // Los extremos con cota la conservan; los puntos intermedios van al terreno.
+        let previo = a;
+        for (let k = 1; k <= TROZOS_TRAMO; k++) {
+          const t = k / TROZOS_TRAMO;
+          const p = k === TROZOS_TRAMO ? b : { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+          empujar(previo, p);
+          previo = p;
+        }
+      }
     }
   }
   return arr;
 }
 
 /** Crea un objeto de líneas gruesas (2 px), visibles también en celular. */
-function crearLineas(color, ancho, enPlanta) {
-  const material = new LineMaterial({ color, linewidth: ancho, depthTest: !enPlanta });
+function crearLineas(color, ancho) {
+  // depthTest: false → siempre se ven encima de los puntos, también en 3D.
+  const material = new LineMaterial({ color, linewidth: ancho, depthTest: false });
   const lineas = new LineSegments2(new LineSegmentsGeometry(), material);
   lineas.frustumCulled = false; // cambian a menudo; que Three no las oculte por error
   lineas.renderOrder = 10; // encima de los puntos
@@ -70,7 +94,7 @@ function texturaCuadro() {
   return new THREE.CanvasTexture(lienzo);
 }
 
-export default function CapaDibujo({ ctx, entidades, previa, referencia, cota }) {
+export default function CapaDibujo({ ctx, entidades, previa, referencia, puntos }) {
   // Objetos de Three que se crean una vez por escena.
   const [capa, setCapa] = useState(null);
 
@@ -78,10 +102,10 @@ export default function CapaDibujo({ ctx, entidades, previa, referencia, cota })
   //    le agregamos nuestro grupo de objetos.
   useEffect(() => {
     if (!ctx) return;
-    const enPlanta = ctx.modo === '2d';
+    const en3D = ctx.modo === '3d';
     const grupo = new THREE.Group();
-    const dibujo = crearLineas(COLOR_DIBUJO, 2, enPlanta);
-    const previaObj = crearLineas(COLOR_PREVIA, 1.5, enPlanta);
+    const dibujo = crearLineas(COLOR_DIBUJO, en3D ? 3 : 2); // en 3D, más gruesas
+    const previaObj = crearLineas(COLOR_PREVIA, 1.5);
     const iman = new THREE.Points(
       new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3)),
       new THREE.PointsMaterial({ size: 18, sizeAttenuation: false, map: texturaCuadro(), transparent: true, depthTest: false }),
@@ -91,7 +115,7 @@ export default function CapaDibujo({ ctx, entidades, previa, referencia, cota })
     iman.visible = false;
     grupo.add(dibujo, previaObj, iman);
     ctx.escena.add(grupo);
-    setCapa({ dibujo, previaObj, iman, aEscena: ctx.aEscena });
+    setCapa({ dibujo, previaObj, iman, aEscena: ctx.aEscena, en3D });
     return () => {
       ctx.escena.remove(grupo);
       dibujo.geometry.dispose(); dibujo.material.dispose();
@@ -104,22 +128,26 @@ export default function CapaDibujo({ ctx, entidades, previa, referencia, cota })
   // 2) Entidades guardadas: solo se recalculan cuando cambia el dibujo.
   useEffect(() => {
     if (!capa) return;
-    ponerTramos(capa.dibujo, aTramos(entidades, capa.aEscena, cota));
-  }, [capa, entidades, cota]);
+    // En 2D la altura no importa (vista desde arriba): va a la cota central.
+    // En 3D cada punto va a su cota o a la del terreno.
+    const cotaDe = capa.en3D ? (p) => cotaDeVertice(p, puntos) : () => undefined;
+    ponerTramos(capa.dibujo, aTramos(entidades, capa.aEscena, cotaDe, capa.en3D));
+  }, [capa, entidades, puntos]);
 
   // 3) Línea elástica y marcador: cambian con cada movimiento del cursor.
   useEffect(() => {
     if (!capa) return;
-    ponerTramos(capa.previaObj, aTramos(previa, capa.aEscena, cota));
+    // La vista previa y el imán solo existen mientras se dibuja (en 2D).
+    ponerTramos(capa.previaObj, aTramos(previa, capa.aEscena, () => undefined, false));
     if (referencia) {
-      const v = capa.aEscena(referencia.punto.x, referencia.punto.y, cota);
+      const v = capa.aEscena(referencia.punto.x, referencia.punto.y);
       capa.iman.geometry.attributes.position.setXYZ(0, v.x, v.y, v.z);
       capa.iman.geometry.attributes.position.needsUpdate = true;
       capa.iman.visible = true;
     } else {
       capa.iman.visible = false;
     }
-  }, [capa, previa, referencia, cota]);
+  }, [capa, previa, referencia]);
 
   return null;
 }

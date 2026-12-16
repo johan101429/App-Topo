@@ -4,6 +4,7 @@ import { buscarReferencia } from './referencias.js';
 import { procesar, ESTADO_INICIAL, mensajeDe, vistaPrevia } from './comandos.js';
 import { crearLinea, crearPolilinea, crearCirculo } from './entidades.js';
 import { interseccionSegmentos } from './geometria.js';
+import { cotaTerreno, cotaDeVertice } from './cotas.js';
 
 const cerca = (p, x, y) => {
   expect(p.x).toBeCloseTo(x, 6);
@@ -56,7 +57,7 @@ describe('buscarReferencia', () => {
   it('se imanta al punto topográfico (x = Este, y = Norte)', () => {
     const r = buscarReferencia({ x: 30.4, y: 29.8 }, op);
     expect(r.tipo).toBe('punto');
-    expect(r.punto).toEqual({ x: 30, y: 30 });
+    expect(r.punto).toEqual({ x: 30, y: 30, z: 12 }); // trae la cota del punto
     expect(r.info.p).toBe('7');
   });
   it('extremo y medio', () => {
@@ -162,5 +163,35 @@ describe('comandos', () => {
 
   it('polilínea con entidades helper', () => {
     expect(crearPolilinea([{ x: 0, y: 0 }], false).vertices).toHaveLength(1);
+  });
+});
+
+describe('cotas', () => {
+  const puntos = [
+    { n: 0, e: 0, z: 100 }, { n: 0, e: 10, z: 110 },
+    { n: 10, e: 0, z: 100 }, { n: 10, e: 10, z: 110 },
+  ];
+  it('sobre un punto devuelve su cota exacta', () => {
+    expect(cotaTerreno({ x: 10, y: 0 }, puntos)).toBe(110);
+  });
+  it('en el centro promedia los vecinos', () => {
+    expect(cotaTerreno({ x: 5, y: 5 }, puntos)).toBeCloseTo(105, 6);
+  });
+  it('más cerca de un punto, se parece más a su cota', () => {
+    expect(cotaTerreno({ x: 9, y: 5 }, puntos)).toBeGreaterThan(107);
+  });
+  it('un vértice con z conserva su cota', () => {
+    expect(cotaDeVertice({ x: 5, y: 5, z: 42 }, puntos)).toBe(42);
+    expect(cotaDeVertice({ x: 5, y: 5 }, [], 7)).toBe(7);
+  });
+  it('la polilínea guarda la cota de los vértices pegados a puntos', () => {
+    let estado = ESTADO_INICIAL; const nuevas = [];
+    for (const ev of [
+      { tipo: 'iniciar', comando: 'polilinea' },
+      { tipo: 'punto', punto: { x: 0, y: 0, z: 100 } },
+      { tipo: 'punto', punto: { x: 10, y: 0, z: 110 } },
+      { tipo: 'enter' },
+    ]) { const r = procesar(estado, ev); estado = r.estado; nuevas.push(...r.nuevas); }
+    expect(nuevas[0].vertices.map((v) => v.z)).toEqual([100, 110]);
   });
 });

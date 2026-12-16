@@ -57,12 +57,15 @@ export function buscarReferencia(cursor, { entidades = [], puntosTopo = [], tole
     const puntaje = d + PRIORIDAD[tipo] * tolerancia * 0.05;
     if (puntaje < mejorPuntaje) {
       mejorPuntaje = puntaje;
-      mejor = { tipo, punto: { x: punto.x, y: punto.y }, info };
+      // Si el punto trae cota (z), la conservamos: así el dibujo sabe su altura.
+      const p = { x: punto.x, y: punto.y };
+      if (typeof punto.z === 'number') p.z = punto.z;
+      mejor = { tipo, punto: p, info };
     }
   }
 
   if (on.has('punto')) {
-    for (const pt of puntosTopo) candidato('punto', { x: pt.e, y: pt.n }, pt);
+    for (const pt of puntosTopo) candidato('punto', { x: pt.e, y: pt.n, z: pt.z }, pt);
   }
 
   // Tramos rectos cercanos al cursor (para intersección y perpendicular).

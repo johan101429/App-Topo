@@ -76,7 +76,12 @@ export default function BarraDibujo({ dibujo, alElegirHerramienta }) {
               </span>
             )}
           </div>
-          {cursor && <div className="dibujo-coord">E {fmt(cursor.x)} · N {fmt(cursor.y)}</div>}
+          {cursor && (
+            <div className="dibujo-coord">
+              E {fmt(cursor.x)} · N {fmt(cursor.y)}
+              {typeof cursor.z === 'number' && ` · Z ${fmt(cursor.z)}`}
+            </div>
+          )}
           {dibujo.error && <div className="dibujo-error">{dibujo.error}</div>}
 
           <form onSubmit={enviarTexto} className="dibujo-entrada">

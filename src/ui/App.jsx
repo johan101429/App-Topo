@@ -123,8 +123,8 @@ export default function App() {
           entidades={dibujo.entidades}
           previa={dibujo.previa}
           referencia={dibujo.referencia}
-          // En 3D el dibujo se apoya a la cota más baja (sobre la cuadrícula).
-          cota={lim ? lim.min.z : 0}
+          // En 3D el dibujo va a la cota de cada vértice o a la del terreno.
+          puntos={puntos}
         />
         <BarraDibujo dibujo={dibujo} alElegirHerramienta={elegirHerramienta} />
         <div className="selector-vista" role="group" aria-label="Tipo de vista">

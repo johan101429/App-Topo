@@ -8,7 +8,8 @@
 //   { id, tipo: 'polilinea', capa, vertices:[{x,y},...], cerrada }
 //   { id, tipo: 'circulo',   capa, centro:{x,y}, radio }
 //
-// Coordenadas reales: x = Este, y = Norte (ver geometria.js).
+// Coordenadas reales: x = Este, y = Norte y, opcional, z = Cota
+// (ver geometria.js y cotas.js). Una polilínea con z es una "polilínea 3D".
 // ─────────────────────────────────────────────────────────────
 import { puntoMedio } from './geometria.js';
 
