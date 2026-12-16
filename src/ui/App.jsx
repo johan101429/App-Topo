@@ -1,10 +1,14 @@
 // ─────────────────────────────────────────────────────────────
 // ui/App.jsx
-// Pantalla principal: botón para abrir un CSV, resumen y visor 3D.
+// Pantalla principal: botón para abrir un CSV, resumen, visor 2D/3D
+// y herramientas de dibujo.
 // ─────────────────────────────────────────────────────────────
 import { useState } from 'react';
 import { leerPNEZD, limites } from '../core/puntos.js';
 import VisorPuntos from './VisorPuntos.jsx';
+import { useDibujo } from './dibujo/useDibujo.js';
+import BarraDibujo from './dibujo/BarraDibujo.jsx';
+import CapaDibujo from './dibujo/CapaDibujo.jsx';
 import './app.css';
 // "?raw" le pide a Vite el archivo como texto, para el botón de ejemplo.
 import csvEjemplo from '../../ejemplos/levantamiento-ejemplo.csv?raw';
@@ -18,6 +22,22 @@ export default function App() {
   const [etiquetas, setEtiquetas] = useState(false);
   const [seleccionado, setSeleccionado] = useState(null); // índice del punto tocado
   const [modo, setModo] = useState('3d'); // '2d' = planta, '3d' = perspectiva
+  const [escenaCtx, setEscenaCtx] = useState(null); // escena del visor, para agregar el dibujo
+  const dibujo = useDibujo(puntos);
+
+  // Al elegir una herramienta pasamos a la vista en planta (se dibuja en 2D)
+  // y cerramos la ficha del punto.
+  function elegirHerramienta(comando) {
+    setModo('2d');
+    setSeleccionado(null);
+    dibujo.iniciar(comando);
+  }
+
+  // Al volver a 3D se sale del comando en curso.
+  function cambiarModo(m) {
+    if (m === '3d' && dibujo.comando) dibujo.cancelar();
+    setModo(m);
+  }
 
   // Lee el texto de un CSV y guarda el resultado en el estado.
   function cargarTexto(nombre, texto) {
@@ -39,7 +59,7 @@ export default function App() {
   const pt = seleccionado != null ? puntos[seleccionado] : null;
 
   return (
-    <div className="app">
+    <div className={dibujo.comando ? 'app dibujando' : 'app'}>
       <aside className="panel">
         <h2>App Topo</h2>
         <label>
@@ -56,6 +76,9 @@ export default function App() {
           Mostrar número y cota en cada punto
         </label>
         <p className="ayuda">Toca un punto para ver toda su información.</p>
+        {dibujo.entidades.length > 0 && (
+          <p className="ayuda">Objetos dibujados: <strong>{dibujo.entidades.length}</strong></p>
+        )}
 
         {nombreArchivo && (
           <>
@@ -88,12 +111,25 @@ export default function App() {
           puntos={puntos}
           etiquetas={etiquetas}
           seleccionado={seleccionado}
-          onSeleccionar={setSeleccionado}
+          // Mientras se dibuja, tocar un punto no abre la ficha (lo usa el imán).
+          onSeleccionar={(i) => { if (!dibujo.comando) setSeleccionado(i); }}
           modo={modo}
+          alTocarPlano={dibujo.alTocarPlano}
+          alMoverPuntero={dibujo.alMoverPuntero}
+          alCrearEscena={(ctx) => { setEscenaCtx(ctx); return () => setEscenaCtx(null); }}
         />
+        <CapaDibujo
+          ctx={escenaCtx}
+          entidades={dibujo.entidades}
+          previa={dibujo.previa}
+          referencia={dibujo.referencia}
+          // En 3D el dibujo va a la cota de cada vértice o a la del terreno.
+          puntos={puntos}
+        />
+        <BarraDibujo dibujo={dibujo} alElegirHerramienta={elegirHerramienta} />
         <div className="selector-vista" role="group" aria-label="Tipo de vista">
-          <button type="button" aria-pressed={modo === '2d'} onClick={() => setModo('2d')}>2D planta</button>
-          <button type="button" aria-pressed={modo === '3d'} onClick={() => setModo('3d')}>3D</button>
+          <button type="button" aria-pressed={modo === '2d'} onClick={() => cambiarModo('2d')}>2D planta</button>
+          <button type="button" aria-pressed={modo === '3d'} onClick={() => cambiarModo('3d')}>3D</button>
         </div>
         {pt && (
           <div className="ficha">

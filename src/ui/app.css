@@ -48,3 +48,48 @@ body { margin: 0; font-family: system-ui, sans-serif; }
   border: 0; background: #fff; color: #222; cursor: pointer;
 }
 .selector-vista button[aria-pressed='true'] { background: #2b6cb0; color: #fff; }
+
+/* ── Herramientas de dibujo (arriba del visor) ── */
+.dibujo {
+  position: absolute; top: 8px; left: 8px; right: 8px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  pointer-events: none; /* deja pasar los toques al plano... */
+}
+.dibujo > * { pointer-events: auto; } /* ...salvo sobre los botones y la barra */
+.dibujo button {
+  min-height: 40px; min-width: 44px; padding: 0 10px; font-size: 15px;
+  border: 0; border-radius: 6px; background: #fff; color: #222; cursor: pointer;
+}
+.dibujo button[aria-pressed='true'] { background: #2b6cb0; color: #fff; }
+.dibujo button:disabled { opacity: 0.45; cursor: default; }
+.dibujo-herramientas { display: flex; flex-wrap: wrap; gap: 4px; }
+.dibujo-refs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px;
+  background: #fff; color: #222; border-radius: 8px; padding: 8px 10px; font-size: 14px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+}
+.dibujo-refs label { display: flex; align-items: center; gap: 6px; min-height: 34px; }
+.dibujo-comando {
+  align-self: stretch; max-width: 460px;
+  background: rgba(20, 20, 26, 0.92); color: #eee; border-radius: 8px; padding: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4); font-size: 14px;
+}
+.dibujo-mensaje { font-weight: 600; }
+.dibujo-iman { color: #ffd400; font-weight: normal; }
+.dibujo-coord { color: #aaa; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.dibujo-error { color: #ff8a80; margin-top: 2px; }
+.dibujo-entrada { display: flex; gap: 4px; margin-top: 6px; }
+.dibujo-entrada input {
+  flex: 1; min-width: 0; min-height: 40px; padding: 0 8px; font-size: 16px; /* 16px evita el zoom automático en iPhone */
+  border: 1px solid #555; border-radius: 6px; background: #111; color: #fff;
+}
+.dibujo-acciones { display: flex; gap: 4px; margin-top: 6px; }
+
+/* En celular, mientras se dibuja, el panel se oculta para dar todo
+   el espacio al plano, y la barra de comandos se compacta. */
+@media (max-width: 700px) {
+  .app.dibujando .panel { display: none; }
+  .dibujo-comando { padding: 6px; font-size: 13px; }
+  .dibujo button { min-height: 38px; padding: 0 9px; font-size: 14px; }
+  .dibujo-entrada input { min-height: 38px; }
+}
