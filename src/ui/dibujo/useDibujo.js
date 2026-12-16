@@ -11,6 +11,9 @@ import { useEffect, useState } from 'react';
 import { procesar, ESTADO_INICIAL, mensajeDe, ultimoPunto, vistaPrevia } from '../../core/dibujo/comandos.js';
 import { buscarReferencia } from '../../core/dibujo/referencias.js';
 import { aplicarOrto } from '../../core/dibujo/coordenadas.js';
+import {
+  capasIniciales, crearCapa, cambiarCapa, renombrarCapa, eliminarCapa, entidadesVisibles, CAPA_0,
+} from '../../core/dibujo/capas.js';
 
 // Referencias encendidas al empezar (como los valores por defecto de AutoCAD,
 // más los puntos topográficos, que es lo que más se usa aquí).
@@ -28,6 +31,11 @@ export function useDibujo(puntos) {
   const [error, setError] = useState(null);
   const [activas, setActivas] = useState(ACTIVAS_INICIALES);
   const [orto, setOrto] = useState(false);
+  const [capas, setCapas] = useState(capasIniciales);
+  const [capaActual, setCapaActual] = useState(CAPA_0); // donde caen los objetos nuevos
+
+  // Solo se ven (y se imantan) los objetos de capas visibles.
+  const visibles = entidadesVisibles(entidades, capas);
 
   // Aplica un evento al comando y guarda las entidades nuevas.
   function enviar(evento) {
@@ -36,7 +44,9 @@ export function useDibujo(puntos) {
     setError(r.error);
     if (r.nuevas.length > 0 || r.eliminar.length > 0) {
       setHistorial((h) => [...h, entidades]);
-      setEntidades(entidades.filter((e) => !r.eliminar.includes(e.id)).concat(r.nuevas));
+      // Los objetos nuevos van a la capa actual.
+      const nuevas = r.nuevas.map((e) => ({ ...e, capa: capaActual }));
+      setEntidades(entidades.filter((e) => !r.eliminar.includes(e.id)).concat(nuevas));
     }
     if (!r.estado.comando) setReferencia(null);
     return r;
@@ -48,7 +58,7 @@ export function useDibujo(puntos) {
     const crudo = { x: e, y: n };
     const ultimo = ultimoPunto(cmd);
     const tolerancia = (IMAN_PX[info?.tipoPuntero] ?? 16) * (info?.metrosPorPixel || 0);
-    const ref = buscarReferencia(crudo, { entidades, puntosTopo: puntos, tolerancia, activas, ultimo });
+    const ref = buscarReferencia(crudo, { entidades: visibles, puntosTopo: puntos, tolerancia, activas, ultimo });
     if (ref) return { punto: ref.punto, ref };
     return { punto: orto ? aplicarOrto(crudo, ultimo) : crudo, ref: null };
   }
@@ -87,8 +97,69 @@ export function useDibujo(puntos) {
     return () => window.removeEventListener('keydown', alTeclear);
   });
 
+  // ── Capas ── cada función devuelve un mensaje de error o null.
+  function nuevaCapa(nombre, color) {
+    const r = crearCapa(capas, nombre, color);
+    if (!r.error) {
+      setCapas(r.capas);
+      setCapaActual(r.capas[r.capas.length - 1].nombre); // la nueva queda como actual
+    }
+    return r.error;
+  }
+  function renombrar(viejo, nuevo) {
+    const r = renombrarCapa(capas, entidades, viejo, nuevo);
+    if (!r.error) {
+      setCapas(r.capas);
+      setEntidades(r.entidades);
+      setHistorial([]); // las versiones viejas tienen el nombre anterior
+      const i = capas.findIndex((c) => c.nombre === viejo);
+      if (capaActual === viejo) setCapaActual(r.capas[i].nombre);
+    }
+    return r.error;
+  }
+  function borrarCapa(nombre) {
+    const r = eliminarCapa(capas, entidades, nombre);
+    if (!r.error) {
+      setCapas(r.capas);
+      if (capaActual === nombre) setCapaActual(CAPA_0);
+    }
+    return r.error;
+  }
+
+  // Reemplaza todo el dibujo (al abrir un proyecto o restaurar el autoguardado).
+  function cargar(p) {
+    setCmd(ESTADO_INICIAL);
+    setEntidades(p.entidades ?? []);
+    setCapas(p.capas ?? capasIniciales());
+    setCapaActual(p.capaActual ?? CAPA_0);
+    setHistorial([]);
+    setReferencia(null);
+    setError(null);
+  }
+
+  // Agrega objetos traídos de otro archivo (p. ej. un DXF). Se puede deshacer.
+  // Las capas nuevas se suman; las que ya existen conservan su color.
+  function agregar(nuevas, capasNuevas = []) {
+    const faltan = capasNuevas.filter((c) => !capas.some((x) => x.nombre === c.nombre));
+    if (faltan.length) setCapas([...capas, ...faltan]);
+    if (nuevas.length) {
+      setHistorial((h) => [...h, entidades]);
+      setEntidades([...entidades, ...nuevas]);
+    }
+  }
+
   return {
+    agregar,
     entidades,
+    visibles,
+    capas,
+    capaActual,
+    setCapaActual,
+    nuevaCapa,
+    renombrar,
+    borrarCapa,
+    cambiarCapa: (nombre, cambios) => setCapas(cambiarCapa(capas, nombre, cambios)),
+    cargar,
     comando: cmd.comando,
     numPuntos: cmd.puntos.length,
     mensaje: mensajeDe(cmd),

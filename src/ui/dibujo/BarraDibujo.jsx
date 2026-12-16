@@ -52,6 +52,16 @@ export default function BarraDibujo({ dibujo, alElegirHerramienta }) {
         <button type="button" onClick={dibujo.deshacer} disabled={!dibujo.puedeDeshacer} title="Deshacer">↶</button>
         <button type="button" aria-pressed={verRefs} onClick={() => setVerRefs(!verRefs)} title="Referencias a objetos">Imán</button>
         <button type="button" aria-pressed={dibujo.orto} onClick={() => dibujo.setOrto(!dibujo.orto)}>Orto</button>
+        {/* Capa actual: los objetos nuevos se dibujan en ella. */}
+        <label className="dibujo-capa">
+          <span
+            className="muestra-color"
+            style={{ background: dibujo.capas.find((c) => c.nombre === dibujo.capaActual)?.color }}
+          />
+          <select value={dibujo.capaActual} onChange={(e) => dibujo.setCapaActual(e.target.value)} aria-label="Capa actual">
+            {dibujo.capas.map((c) => <option key={c.nombre} value={c.nombre}>{c.nombre}</option>)}
+          </select>
+        </label>
       </div>
 
       {verRefs && (

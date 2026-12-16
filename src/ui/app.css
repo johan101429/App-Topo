@@ -93,3 +93,35 @@ body { margin: 0; font-family: system-ui, sans-serif; }
   .dibujo button { min-height: 38px; padding: 0 9px; font-size: 14px; }
   .dibujo-entrada input { min-height: 38px; }
 }
+
+/* ── Guardar / abrir proyecto ── */
+.proyecto { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.proyecto button { margin-top: 0; }
+.boton-archivo {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; font-size: 16px;
+  border: 1px solid #767676; border-radius: 3px; background: #efefef; cursor: pointer;
+}
+.boton-archivo input { display: none; }
+
+/* ── Capas ── */
+.capas h3 { margin: 18px 0 6px; font-size: 17px; }
+.capas ul { list-style: none; padding: 0; margin: 0; }
+.capas li { display: flex; align-items: center; gap: 4px; padding: 2px 4px; border-radius: 6px; }
+.capas li.actual { background: #e8f0fb; }
+.capas .capa-actual { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; min-height: 40px; }
+.capas .capa-actual input { width: 20px; height: 20px; }
+.capas .capa-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.capas small { color: #888; }
+.capas input[type='color'] { width: 36px; height: 32px; padding: 0; border: 1px solid #aaa; }
+.panel .capas button { margin-top: 0; min-height: 36px; min-width: 36px; padding: 0 8px; font-size: 14px; }
+.capas button[aria-pressed='false'] { color: #999; }
+.capa-nueva, .capa-renombrar { display: flex; gap: 4px; margin-top: 6px; flex: 1; }
+.capa-nueva input, .capa-renombrar input { flex: 1; min-width: 0; min-height: 36px; font-size: 16px; padding: 0 6px; }
+.capas-error { color: #b00020; font-size: 14px; margin: 4px 0; }
+
+/* Selector de capa actual en la barra de dibujo */
+.dibujo-capa {
+  display: inline-flex; align-items: center; gap: 6px; background: #fff; border-radius: 6px; padding: 0 6px; min-height: 40px;
+}
+.dibujo-capa select { border: 0; background: none; font-size: 15px; max-width: 120px; min-height: 36px; }
+.muestra-color { width: 14px; height: 14px; border-radius: 3px; border: 1px solid #555; }
