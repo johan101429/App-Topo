@@ -12,8 +12,11 @@
 //                 '2d' (vista en planta desde arriba, solo desplazar y zoom)
 //
 // Para herramientas que trabajan sobre la planta (p. ej. dibujo 2D):
-//   alTocarPlano(e, n)    solo en 2D: coordenadas reales del toque/clic
-//   alMoverPuntero(e, n)  solo en 2D: coordenadas reales bajo el puntero
+//   alTocarPlano(e, n, info)    solo en 2D: coordenadas reales del toque/clic
+//   alMoverPuntero(e, n, info)  solo en 2D: coordenadas reales bajo el puntero
+//                         info = { metrosPorPixel, tipoPuntero ('mouse'|'touch'|'pen') }
+//                         metrosPorPixel sirve para convertir una tolerancia
+//                         en píxeles (p. ej. para imantar) a metros reales.
 //   alCrearEscena(ctx)    se llama cada vez que se crea la escena, con
 //                         { escena, modo, aEscena(e, n, z), aReal(x, z) }.
 //                         Sirve para agregar capas propias; puede devolver
@@ -201,7 +204,7 @@ export default function VisorPuntos({
       onSeleccionarRef.current?.(mejor); // null si tocó en un lugar vacío
       if (modo === '2d') {
         const r = pantallaAReal(ev);
-        callbacksRef.current.alTocarPlano?.(r.e, r.n);
+        callbacksRef.current.alTocarPlano?.(r.e, r.n, infoPuntero(ev));
       }
     };
 
@@ -215,10 +218,16 @@ export default function VisorPuntos({
       ).unproject(camara);
       return aReal(v.x, v.z);
     };
+    // Cuántos metros reales mide un píxel de pantalla con el zoom actual (solo 2D).
+    const infoPuntero = (ev) => {
+      const alto = renderer.domElement.getBoundingClientRect().height || 1;
+      const metrosPorPixel = camara.isOrthographicCamera ? (camara.top - camara.bottom) / camara.zoom / alto : 0;
+      return { metrosPorPixel, tipoPuntero: ev.pointerType };
+    };
     const alMover = (ev) => {
       if (modo !== '2d' || !callbacksRef.current.alMoverPuntero) return;
       const r = pantallaAReal(ev);
-      callbacksRef.current.alMoverPuntero(r.e, r.n);
+      callbacksRef.current.alMoverPuntero(r.e, r.n, infoPuntero(ev));
     };
     renderer.domElement.addEventListener('pointermove', alMover);
     renderer.domElement.addEventListener('pointerdown', alBajar);

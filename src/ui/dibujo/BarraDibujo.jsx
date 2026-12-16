@@ -1,0 +1,110 @@
+// ─────────────────────────────────────────────────────────────
+// ui/dibujo/BarraDibujo.jsx
+// Botones de herramientas + "línea de comandos" (como la de AutoCAD),
+// pensados para usarse con el dedo en el celular.
+// ─────────────────────────────────────────────────────────────
+import { useEffect, useRef, useState } from 'react';
+import { TIPOS_REFERENCIA, NOMBRES_REFERENCIA } from '../../core/dibujo/referencias.js';
+
+const HERRAMIENTAS = [
+  { id: 'linea', texto: 'Línea' },
+  { id: 'polilinea', texto: 'Polilínea' },
+  { id: 'circulo', texto: 'Círculo' },
+];
+
+const fmt = (x) => x.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export default function BarraDibujo({ dibujo, alElegirHerramienta }) {
+  const [texto, setTexto] = useState('');
+  const [verRefs, setVerRefs] = useState(false);
+  const entradaRef = useRef(null);
+  const { comando, referencia, cursor } = dibujo;
+
+  // En computador ponemos el foco en la caja de texto al elegir herramienta,
+  // para poder escribir coordenadas directo. En celular no (abriría el teclado).
+  useEffect(() => {
+    if (comando && window.matchMedia('(pointer: fine)').matches) entradaRef.current?.focus();
+  }, [comando]);
+
+  function enviarTexto(ev) {
+    ev.preventDefault();
+    dibujo.escribir(texto);
+    setTexto('');
+  }
+
+  // Botones rápidos para los símbolos que cuesta encontrar en el teclado del celular.
+  const insertar = (s) => { setTexto((t) => t + s); entradaRef.current?.focus(); };
+
+  function alternarRef(tipo) {
+    const set = new Set(dibujo.activas);
+    if (set.has(tipo)) set.delete(tipo); else set.add(tipo);
+    dibujo.setActivas([...set]);
+  }
+
+  return (
+    <div className="dibujo">
+      <div className="dibujo-herramientas">
+        {HERRAMIENTAS.map((h) => (
+          <button key={h.id} type="button" aria-pressed={comando === h.id} onClick={() => alElegirHerramienta(h.id)}>
+            {h.texto}
+          </button>
+        ))}
+        <button type="button" onClick={dibujo.deshacer} disabled={!dibujo.puedeDeshacer} title="Deshacer">↶</button>
+        <button type="button" aria-pressed={verRefs} onClick={() => setVerRefs(!verRefs)} title="Referencias a objetos">Imán</button>
+        <button type="button" aria-pressed={dibujo.orto} onClick={() => dibujo.setOrto(!dibujo.orto)}>Orto</button>
+      </div>
+
+      {verRefs && (
+        <div className="dibujo-refs">
+          {TIPOS_REFERENCIA.map((t) => (
+            <label key={t}>
+              <input type="checkbox" checked={dibujo.activas.includes(t)} onChange={() => alternarRef(t)} />
+              {NOMBRES_REFERENCIA[t]}
+            </label>
+          ))}
+        </div>
+      )}
+
+      {comando && (
+        <div className="dibujo-comando">
+          <div className="dibujo-mensaje">
+            {dibujo.mensaje}
+            {referencia && (
+              <span className="dibujo-iman">
+                {' '}· {NOMBRES_REFERENCIA[referencia.tipo]}
+                {referencia.tipo === 'punto' && ` ${referencia.info.p} (cota ${referencia.info.z.toFixed(2)})`}
+              </span>
+            )}
+          </div>
+          {cursor && <div className="dibujo-coord">E {fmt(cursor.x)} · N {fmt(cursor.y)}</div>}
+          {dibujo.error && <div className="dibujo-error">{dibujo.error}</div>}
+
+          <form onSubmit={enviarTexto} className="dibujo-entrada">
+            <input
+              ref={entradaRef}
+              value={texto}
+              onChange={(e) => setTexto(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Escape') dibujo.cancelar(); }}
+              placeholder="E,N   @dx,dy   @dist<áng"
+              autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck="false"
+              aria-label="Coordenada o valor"
+            />
+            <button type="button" onClick={() => insertar('@')}>@</button>
+            <button type="button" onClick={() => insertar('<')}>&lt;</button>
+            <button type="submit">OK</button>
+          </form>
+
+          <div className="dibujo-acciones">
+            {comando !== 'circulo' && <button type="button" onClick={dibujo.terminar}>Terminar</button>}
+            {comando !== 'circulo' && (
+              <button type="button" onClick={() => dibujo.escribir('C')} disabled={dibujo.numPuntos < 3}>
+                Cerrar
+              </button>
+            )}
+            <button type="button" onClick={dibujo.cancelar}>Salir</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
