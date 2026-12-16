@@ -3,12 +3,15 @@
 // Pantalla principal: botón para abrir un CSV, resumen, visor 2D/3D
 // y herramientas de dibujo.
 // ─────────────────────────────────────────────────────────────
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { leerPNEZD, limites } from '../core/puntos.js';
 import VisorPuntos from './VisorPuntos.jsx';
 import { useDibujo } from './dibujo/useDibujo.js';
 import BarraDibujo from './dibujo/BarraDibujo.jsx';
 import CapaDibujo from './dibujo/CapaDibujo.jsx';
+import PanelCapas from './dibujo/PanelCapas.jsx';
+import { proyectoATexto, textoAProyecto, nombreArchivo as nombreDeProyecto } from '../core/proyecto.js';
+import { guardarArchivo, autoguardar, leerAutoguardado } from './archivos.js';
 import './app.css';
 // "?raw" le pide a Vite el archivo como texto, para el botón de ejemplo.
 import csvEjemplo from '../../ejemplos/levantamiento-ejemplo.csv?raw';
@@ -24,6 +27,55 @@ export default function App() {
   const [modo, setModo] = useState('3d'); // '2d' = planta, '3d' = perspectiva
   const [escenaCtx, setEscenaCtx] = useState(null); // escena del visor, para agregar el dibujo
   const dibujo = useDibujo(puntos);
+  const [avisoArchivo, setAvisoArchivo] = useState(null); // mensaje al guardar/abrir
+
+  // Todo lo que forma el proyecto, convertido a texto (core/proyecto.js).
+  const textoProyecto = () => proyectoATexto({
+    nombre: nombreArchivo, puntos,
+    entidades: dibujo.entidades, capas: dibujo.capas, capaActual: dibujo.capaActual,
+  });
+
+  // Pone en pantalla un proyecto leído (de un archivo o del autoguardado).
+  function aplicarProyecto(p) {
+    setNombreArchivo(p.nombre);
+    setPuntos(p.puntos);
+    setErrores([]);
+    setSeleccionado(null);
+    dibujo.cargar(p);
+  }
+
+  // Al abrir la página, recuperamos el último trabajo guardado en este navegador.
+  const restaurado = useRef(false);
+  useEffect(() => {
+    if (restaurado.current) return;
+    restaurado.current = true;
+    const texto = leerAutoguardado();
+    if (!texto) return;
+    const r = textoAProyecto(texto);
+    if (r.proyecto) aplicarProyecto(r.proyecto);
+  });
+
+  // Autoguardado: medio segundo después de cada cambio.
+  useEffect(() => {
+    if (!restaurado.current) return;
+    const t = setTimeout(() => autoguardar(textoProyecto()), 500);
+    return () => clearTimeout(t);
+  }, [puntos, nombreArchivo, dibujo.entidades, dibujo.capas, dibujo.capaActual]);
+
+  async function guardarProyecto() {
+    const error = await guardarArchivo(nombreDeProyecto(nombreArchivo), textoProyecto());
+    setAvisoArchivo(error ?? 'Proyecto guardado en tu equipo');
+  }
+
+  async function abrirProyecto(evento) {
+    const archivo = evento.target.files[0];
+    evento.target.value = ''; // para poder abrir el mismo archivo otra vez
+    if (!archivo) return;
+    const r = textoAProyecto(await archivo.text());
+    if (r.error) { setAvisoArchivo(r.error); return; }
+    aplicarProyecto(r.proyecto);
+    setAvisoArchivo(`Abierto: ${archivo.name}`);
+  }
 
   // Al elegir una herramienta pasamos a la vista en planta (se dibuja en 2D)
   // y cerramos la ficha del punto.
@@ -71,6 +123,16 @@ export default function App() {
           Cargar ejemplo
         </button>
 
+        <div className="proyecto">
+          <button type="button" onClick={guardarProyecto}>Guardar proyecto</button>
+          <label className="boton-archivo">
+            Abrir proyecto
+            <input type="file" accept=".json,application/json" onChange={abrirProyecto} />
+          </label>
+        </div>
+        {avisoArchivo && <p className="ayuda">{avisoArchivo}</p>}
+        <p className="ayuda">El trabajo también se guarda solo en este navegador.</p>
+
         <label className="opcion">
           <input type="checkbox" checked={etiquetas} onChange={(e) => setEtiquetas(e.target.checked)} />
           Mostrar número y cota en cada punto
@@ -79,6 +141,7 @@ export default function App() {
         {dibujo.entidades.length > 0 && (
           <p className="ayuda">Objetos dibujados: <strong>{dibujo.entidades.length}</strong></p>
         )}
+        <PanelCapas dibujo={dibujo} />
 
         {nombreArchivo && (
           <>
@@ -120,7 +183,8 @@ export default function App() {
         />
         <CapaDibujo
           ctx={escenaCtx}
-          entidades={dibujo.entidades}
+          entidades={dibujo.visibles}
+          capas={dibujo.capas}
           previa={dibujo.previa}
           referencia={dibujo.referencia}
           // En 3D el dibujo va a la cota de cada vértice o a la del terreno.

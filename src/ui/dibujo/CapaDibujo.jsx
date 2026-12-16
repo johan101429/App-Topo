@@ -14,8 +14,8 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { segmentosDe } from '../../core/dibujo/entidades.js';
 import { cotaDeVertice } from '../../core/dibujo/cotas.js';
+import { colorDe } from '../../core/dibujo/capas.js';
 
-const COLOR_DIBUJO = '#ffffff';
 const COLOR_PREVIA = '#4fc3f7';
 const COLOR_IMAN = '#ffd400';
 const SEGMENTOS_CIRCULO = 96;
@@ -23,20 +23,26 @@ const TROZOS_TRAMO = 24; // en 3D, en cuántos pedazos se parte un tramo sin cot
 
 /**
  * Convierte entidades en una lista plana de coordenadas de escena
- * [x1,y1,z1, x2,y2,z2, ...] donde cada par de puntos es un tramo.
+ * [x1,y1,z1, x2,y2,z2, ...] donde cada par de puntos es un tramo,
+ * y otra lista igual con el color (r,g,b) de cada punto.
  *
+ * `colorDeEnt(ent)` da el color de cada entidad (el de su capa).
  * `cotaDe(p)` dice a qué altura va cada punto:
  *  - en 2D da igual (se mira desde arriba);
  *  - en 3D es la cota del vértice o la del terreno (ver core/dibujo/cotas.js).
  */
-function aTramos(entidades, aEscena, cotaDe, en3D) {
+function aTramos(entidades, aEscena, cotaDe, en3D, colorDeEnt) {
   const arr = [];
+  const colores = [];
+  const color = new THREE.Color();
   const empujar = (a, b) => {
+    colores.push(color.r, color.g, color.b, color.r, color.g, color.b);
     const va = aEscena(a.x, a.y, cotaDe(a));
     const vb = aEscena(b.x, b.y, cotaDe(b));
     arr.push(va.x, va.y, va.z, vb.x, vb.y, vb.z);
   };
   for (const ent of entidades) {
+    color.set(colorDeEnt(ent));
     if (ent.tipo === 'circulo') {
       // Un círculo se dibuja como un polígono de muchos lados; en 3D
       // cada lado se apoya sobre el terreno.
@@ -69,13 +75,14 @@ function aTramos(entidades, aEscena, cotaDe, en3D) {
       }
     }
   }
-  return arr;
+  return { arr, colores };
 }
 
 /** Crea un objeto de líneas gruesas (2 px), visibles también en celular. */
 function crearLineas(color, ancho) {
   // depthTest: false → siempre se ven encima de los puntos, también en 3D.
-  const material = new LineMaterial({ color, linewidth: ancho, depthTest: false });
+  // vertexColors: el color viene de cada tramo (el de su capa); `color` lo multiplica.
+  const material = new LineMaterial({ color, linewidth: ancho, depthTest: false, vertexColors: true });
   const lineas = new LineSegments2(new LineSegmentsGeometry(), material);
   lineas.frustumCulled = false; // cambian a menudo; que Three no las oculte por error
   lineas.renderOrder = 10; // encima de los puntos
@@ -94,7 +101,7 @@ function texturaCuadro() {
   return new THREE.CanvasTexture(lienzo);
 }
 
-export default function CapaDibujo({ ctx, entidades, previa, referencia, puntos }) {
+export default function CapaDibujo({ ctx, entidades, capas, previa, referencia, puntos }) {
   // Objetos de Three que se crean una vez por escena.
   const [capa, setCapa] = useState(null);
 
@@ -104,8 +111,8 @@ export default function CapaDibujo({ ctx, entidades, previa, referencia, puntos 
     if (!ctx) return;
     const en3D = ctx.modo === '3d';
     const grupo = new THREE.Group();
-    const dibujo = crearLineas(COLOR_DIBUJO, en3D ? 3 : 2); // en 3D, más gruesas
-    const previaObj = crearLineas(COLOR_PREVIA, 1.5);
+    const dibujo = crearLineas('#ffffff', en3D ? 3 : 2); // en 3D, más gruesas
+    const previaObj = crearLineas('#ffffff', 1.5);
     const iman = new THREE.Points(
       new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3)),
       new THREE.PointsMaterial({ size: 18, sizeAttenuation: false, map: texturaCuadro(), transparent: true, depthTest: false }),
@@ -131,14 +138,14 @@ export default function CapaDibujo({ ctx, entidades, previa, referencia, puntos 
     // En 2D la altura no importa (vista desde arriba): va a la cota central.
     // En 3D cada punto va a su cota o a la del terreno.
     const cotaDe = capa.en3D ? (p) => cotaDeVertice(p, puntos) : () => undefined;
-    ponerTramos(capa.dibujo, aTramos(entidades, capa.aEscena, cotaDe, capa.en3D));
-  }, [capa, entidades, puntos]);
+    ponerTramos(capa.dibujo, aTramos(entidades, capa.aEscena, cotaDe, capa.en3D, (e) => colorDe(e, capas)));
+  }, [capa, entidades, capas, puntos]);
 
   // 3) Línea elástica y marcador: cambian con cada movimiento del cursor.
   useEffect(() => {
     if (!capa) return;
     // La vista previa y el imán solo existen mientras se dibuja (en 2D).
-    ponerTramos(capa.previaObj, aTramos(previa, capa.aEscena, () => undefined, false));
+    ponerTramos(capa.previaObj, aTramos(previa, capa.aEscena, () => undefined, false, () => COLOR_PREVIA));
     if (referencia) {
       const v = capa.aEscena(referencia.punto.x, referencia.punto.y);
       capa.iman.geometry.attributes.position.setXYZ(0, v.x, v.y, v.z);
@@ -153,9 +160,9 @@ export default function CapaDibujo({ ctx, entidades, previa, referencia, puntos 
 }
 
 // Reemplaza la geometría de un objeto de líneas gruesas.
-function ponerTramos(lineas, arr) {
+function ponerTramos(lineas, { arr, colores }) {
   lineas.visible = arr.length > 0;
   if (!lineas.visible) return;
   lineas.geometry.dispose();
-  lineas.geometry = new LineSegmentsGeometry().setPositions(arr);
+  lineas.geometry = new LineSegmentsGeometry().setPositions(arr).setColors(colores);
 }
