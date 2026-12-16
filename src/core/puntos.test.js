@@ -30,6 +30,19 @@ describe('leerPNEZD', () => {
     expect(errores.map((e) => e.linea)).toEqual([2, 3]);
   });
 
+  it('lee un .txt separado por espacios (varios espacios cuentan como uno)', () => {
+    const txt = '1   1000.500  2000.250   10.100  BM\n2 1001 2001 10.5 BORDE VIA\n';
+    const { puntos, errores } = leerPNEZD(txt);
+    expect(errores).toEqual([]);
+    expect(puntos[0]).toEqual({ p: '1', n: 1000.5, e: 2000.25, z: 10.1, d: 'BM' });
+    expect(puntos[1].d).toBe('BORDE VIA');
+  });
+
+  it('lee un .txt separado por tabuladores', () => {
+    const { puntos } = leerPNEZD('1\t1000\t2000\t10\tBM');
+    expect(puntos[0]).toEqual({ p: '1', n: 1000, e: 2000, z: 10, d: 'BM' });
+  });
+
   it('devuelve listas vacías con un archivo vacío', () => {
     expect(leerPNEZD('')).toEqual({ puntos: [], errores: [] });
   });

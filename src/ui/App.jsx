@@ -38,7 +38,7 @@ export default function App() {
       <aside className="panel">
         <h2>App Topo</h2>
         <label>
-          Abrir CSV de puntos (P, N, E, Z, D):
+          Abrir archivo de puntos .csv o .txt (P, N, E, Z, D):
           <br />
           <input type="file" accept=".csv,.txt,text/csv,text/plain" onChange={alElegirArchivo} />
         </label>

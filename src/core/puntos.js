@@ -10,13 +10,25 @@
 
 /**
  * Adivina el separador de columnas mirando la primera línea con datos.
- * Excel en español suele guardar CSV con ";" porque la coma es el
- * separador decimal; las estaciones totales suelen usar ",".
+ * - ";"  Excel en español (la coma es el separador decimal).
+ * - "\t" tabulador, típico al copiar desde Excel o en algunos .txt.
+ * - ","  CSV clásico de estación total.
+ * - " "  .txt de estación total con columnas separadas por espacios.
  */
 function detectarSeparador(linea) {
   if (linea.includes(';')) return ';';
   if (linea.includes('\t')) return '\t';
-  return ',';
+  if (linea.includes(',')) return ',';
+  return ' ';
+}
+
+/**
+ * Parte una línea en columnas. Con espacios, varios espacios seguidos
+ * cuentan como uno solo (los .txt suelen alinear columnas así).
+ */
+function partir(linea, sep) {
+  if (sep === ' ') return linea.trim().split(/\s+/);
+  return linea.split(sep);
 }
 
 /**
@@ -31,7 +43,7 @@ function aNumero(texto) {
 }
 
 /**
- * Lee el contenido de un CSV PNEZD.
+ * Lee el contenido de un archivo de puntos PNEZD (.csv o .txt).
  *
  * @param {string} texto  Contenido completo del archivo.
  * @returns {{ puntos: Array<{p:string,n:number,e:number,z:number,d:string}>,
@@ -54,7 +66,7 @@ export function leerPNEZD(texto) {
   const sep = detectarSeparador(primeraConDatos);
 
   // Si el separador es coma, no puede haber coma decimal en los números;
-  // con ";" o tabulador sí la aceptamos.
+  // con ";", tabulador o espacios sí la aceptamos.
   const leerNumero = sep === ',' ? (t) => (t === undefined || t.trim() === '' ? NaN : Number(t.trim())) : aNumero;
 
   let encabezadoRevisado = false;
@@ -63,7 +75,7 @@ export function leerPNEZD(texto) {
     const numeroLinea = i + 1; // para el usuario, las líneas empiezan en 1
     if (linea.trim() === '') return;
 
-    const columnas = linea.split(sep);
+    const columnas = partir(linea, sep);
     const n = leerNumero(columnas[1]);
     const e = leerNumero(columnas[2]);
     const z = leerNumero(columnas[3]);
