@@ -12,3 +12,84 @@ body { margin: 0; font-family: system-ui, sans-serif; }
   .panel { width: auto; max-height: 40%; border-right: 0; border-bottom: 1px solid #ccc; }
   .visor { min-height: 0; }
 }
+
+.opcion { display: flex; align-items: center; gap: 8px; margin-top: 14px; min-height: 44px; }
+.opcion input { width: 20px; height: 20px; }
+.ayuda { font-size: 14px; color: #666; margin: 4px 0 0; }
+
+/* Ficha con la información del punto tocado, flotando sobre el visor. */
+.visor { position: relative; }
+.ficha {
+  position: absolute; top: 12px; right: 12px; min-width: 210px;
+  background: #fff; color: #111; border-radius: 8px; padding: 12px 14px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); font-size: 15px;
+}
+.ficha table { border-collapse: collapse; margin-top: 6px; }
+.ficha th { text-align: left; font-weight: normal; color: #666; padding: 2px 12px 2px 0; }
+.ficha td { font-variant-numeric: tabular-nums; }
+.ficha .cerrar {
+  position: absolute; top: 2px; right: 4px; width: 36px; height: 36px;
+  border: 0; background: none; font-size: 22px; cursor: pointer;
+}
+
+/* Etiquetas "número · cota" sobre cada punto. */
+.etiqueta-punto {
+  color: #fff; font-size: 11px; line-height: 1; white-space: nowrap;
+  text-shadow: 0 0 3px #000, 0 0 3px #000;
+}
+
+/* Botones para cambiar entre vista 2D (planta) y 3D, abajo a la izquierda del visor. */
+.selector-vista {
+  position: absolute; left: 12px; bottom: 12px; display: flex;
+  border-radius: 8px; overflow: hidden; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+}
+.selector-vista button {
+  min-height: 44px; min-width: 64px; padding: 0 14px; font-size: 15px;
+  border: 0; background: #fff; color: #222; cursor: pointer;
+}
+.selector-vista button[aria-pressed='true'] { background: #2b6cb0; color: #fff; }
+
+/* ── Herramientas de dibujo (arriba del visor) ── */
+.dibujo {
+  position: absolute; top: 8px; left: 8px; right: 8px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  pointer-events: none; /* deja pasar los toques al plano... */
+}
+.dibujo > * { pointer-events: auto; } /* ...salvo sobre los botones y la barra */
+.dibujo button {
+  min-height: 40px; min-width: 44px; padding: 0 10px; font-size: 15px;
+  border: 0; border-radius: 6px; background: #fff; color: #222; cursor: pointer;
+}
+.dibujo button[aria-pressed='true'] { background: #2b6cb0; color: #fff; }
+.dibujo button:disabled { opacity: 0.45; cursor: default; }
+.dibujo-herramientas { display: flex; flex-wrap: wrap; gap: 4px; }
+.dibujo-refs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px;
+  background: #fff; color: #222; border-radius: 8px; padding: 8px 10px; font-size: 14px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+}
+.dibujo-refs label { display: flex; align-items: center; gap: 6px; min-height: 34px; }
+.dibujo-comando {
+  align-self: stretch; max-width: 460px;
+  background: rgba(20, 20, 26, 0.92); color: #eee; border-radius: 8px; padding: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4); font-size: 14px;
+}
+.dibujo-mensaje { font-weight: 600; }
+.dibujo-iman { color: #ffd400; font-weight: normal; }
+.dibujo-coord { color: #aaa; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.dibujo-error { color: #ff8a80; margin-top: 2px; }
+.dibujo-entrada { display: flex; gap: 4px; margin-top: 6px; }
+.dibujo-entrada input {
+  flex: 1; min-width: 0; min-height: 40px; padding: 0 8px; font-size: 16px; /* 16px evita el zoom automático en iPhone */
+  border: 1px solid #555; border-radius: 6px; background: #111; color: #fff;
+}
+.dibujo-acciones { display: flex; gap: 4px; margin-top: 6px; }
+
+/* En celular, mientras se dibuja, el panel se oculta para dar todo
+   el espacio al plano, y la barra de comandos se compacta. */
+@media (max-width: 700px) {
+  .app.dibujando .panel { display: none; }
+  .dibujo-comando { padding: 6px; font-size: 13px; }
+  .dibujo button { min-height: 38px; padding: 0 9px; font-size: 14px; }
+  .dibujo-entrada input { min-height: 38px; }
+}
