@@ -37,3 +37,14 @@ body { margin: 0; font-family: system-ui, sans-serif; }
   color: #fff; font-size: 11px; line-height: 1; white-space: nowrap;
   text-shadow: 0 0 3px #000, 0 0 3px #000;
 }
+
+/* Botones para cambiar entre vista 2D (planta) y 3D, abajo a la izquierda del visor. */
+.selector-vista {
+  position: absolute; left: 12px; bottom: 12px; display: flex;
+  border-radius: 8px; overflow: hidden; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+}
+.selector-vista button {
+  min-height: 44px; min-width: 64px; padding: 0 14px; font-size: 15px;
+  border: 0; background: #fff; color: #222; cursor: pointer;
+}
+.selector-vista button[aria-pressed='true'] { background: #2b6cb0; color: #fff; }

@@ -17,6 +17,7 @@ export default function App() {
   const [errores, setErrores] = useState([]);
   const [etiquetas, setEtiquetas] = useState(false);
   const [seleccionado, setSeleccionado] = useState(null); // índice del punto tocado
+  const [modo, setModo] = useState('3d'); // '2d' = planta, '3d' = perspectiva
 
   // Lee el texto de un CSV y guarda el resultado en el estado.
   function cargarTexto(nombre, texto) {
@@ -88,7 +89,12 @@ export default function App() {
           etiquetas={etiquetas}
           seleccionado={seleccionado}
           onSeleccionar={setSeleccionado}
+          modo={modo}
         />
+        <div className="selector-vista" role="group" aria-label="Tipo de vista">
+          <button type="button" aria-pressed={modo === '2d'} onClick={() => setModo('2d')}>2D planta</button>
+          <button type="button" aria-pressed={modo === '3d'} onClick={() => setModo('3d')}>3D</button>
+        </div>
         {pt && (
           <div className="ficha">
             <button type="button" className="cerrar" onClick={() => setSeleccionado(null)} aria-label="Cerrar">×</button>

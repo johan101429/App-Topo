@@ -8,6 +8,16 @@
 //   etiquetas     true para mostrar "número · cota" sobre cada punto
 //   seleccionado  índice del punto seleccionado (o null)
 //   onSeleccionar función que recibe el índice del punto tocado (o null)
+//   modo          '3d' (vista en perspectiva que se puede girar) o
+//                 '2d' (vista en planta desde arriba, solo desplazar y zoom)
+//
+// Para herramientas que trabajan sobre la planta (p. ej. dibujo 2D):
+//   alTocarPlano(e, n)    solo en 2D: coordenadas reales del toque/clic
+//   alMoverPuntero(e, n)  solo en 2D: coordenadas reales bajo el puntero
+//   alCrearEscena(ctx)    se llama cada vez que se crea la escena, con
+//                         { escena, modo, aEscena(e, n, z), aReal(x, z) }.
+//                         Sirve para agregar capas propias; puede devolver
+//                         una función de limpieza.
 // ─────────────────────────────────────────────────────────────
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
@@ -19,7 +29,10 @@ import { limites } from '../core/puntos.js';
 // para considerarlo "tocado". En celular el dedo es impreciso, así que es generosa.
 const RADIO_TOQUE_PX = 22;
 
-export default function VisorPuntos({ puntos, etiquetas, seleccionado, onSeleccionar }) {
+export default function VisorPuntos({
+  puntos, etiquetas, seleccionado, onSeleccionar, modo = '3d',
+  alTocarPlano, alMoverPuntero, alCrearEscena,
+}) {
   // Referencia al <div> donde Three.js pondrá su <canvas>.
   const contenedorRef = useRef(null);
 
@@ -31,8 +44,10 @@ export default function VisorPuntos({ puntos, etiquetas, seleccionado, onSelecci
   // eventos sin reconstruir la escena cada vez que cambie.
   const onSeleccionarRef = useRef(onSeleccionar);
   onSeleccionarRef.current = onSeleccionar;
+  const callbacksRef = useRef({});
+  callbacksRef.current = { alTocarPlano, alMoverPuntero, alCrearEscena };
 
-  // ── Efecto 1: crea la escena cada vez que cambian los puntos ──
+  // ── Efecto 1: crea la escena cada vez que cambian los puntos o el modo ──
   useEffect(() => {
     const contenedor = contenedorRef.current;
     const ancho = contenedor.clientWidth;
@@ -42,7 +57,34 @@ export default function VisorPuntos({ puntos, etiquetas, seleccionado, onSelecci
     const escena = new THREE.Scene();
     escena.background = new THREE.Color('#1e1e24');
 
-    const camara = new THREE.PerspectiveCamera(50, ancho / alto, 0.1, 1e7);
+    const lim = limites(puntos);
+    // Tamaño del terreno en metros (el lado mayor), para encuadrar la cámara.
+    const tamano = lim ? Math.max(lim.max.e - lim.min.e, lim.max.n - lim.min.n, 1) : 100;
+
+    // Conversión entre coordenadas reales (E, N, Z) y de la escena (x, y, z).
+    // Ver el paso 3 más abajo para la explicación de los ejes.
+    const c0 = lim ? lim.centro : { e: 0, n: 0, z: 0 };
+    const aEscena = (e, n, z = c0.z) => new THREE.Vector3(e - c0.e, z - c0.z, -(n - c0.n));
+    const aReal = (x, z) => ({ e: x + c0.e, n: -z + c0.n });
+
+    // Cámara:
+    // - 3D: en perspectiva (lo lejano se ve más pequeño), como una foto.
+    // - 2D: ortográfica (sin perspectiva), como un plano: las distancias
+    //   en pantalla son proporcionales a las reales.
+    let camara;
+    if (modo === '2d') {
+      camara = new THREE.OrthographicCamera(-1, 1, 1, -1, -1e7, 1e7);
+      // Que quepa todo el terreno, también en una pantalla vertical (celular).
+      const aspecto = ancho / alto;
+      encuadrarOrtografica(camara, (tamano * 1.1) / Math.min(aspecto, 1), aspecto);
+      // Miramos desde arriba. "up" indica qué dirección queda hacia arriba en
+      // pantalla: el norte, que en nuestra escena es -z.
+      camara.up.set(0, 0, -1);
+      camara.position.set(0, tamano, 0);
+    } else {
+      camara = new THREE.PerspectiveCamera(50, ancho / alto, 0.1, 1e7);
+      camara.position.set(tamano * 0.8, tamano * 0.8, tamano * 0.8);
+    }
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setSize(ancho, alto);
@@ -60,6 +102,16 @@ export default function VisorPuntos({ puntos, etiquetas, seleccionado, onSelecci
     // 2) Controles para girar, desplazar y hacer zoom (ratón o dedos).
     const controles = new OrbitControls(camara, renderer.domElement);
     controles.enableDamping = true;
+    if (modo === '2d') {
+      // En planta no se gira: un dedo o el clic izquierdo desplazan,
+      // dos dedos o la rueda hacen zoom.
+      controles.enableRotate = false;
+      controles.mouseButtons.LEFT = THREE.MOUSE.PAN;
+      controles.touches.ONE = THREE.TOUCH.PAN;
+      controles.touches.TWO = THREE.TOUCH.DOLLY_PAN;
+    }
+    controles.target.set(0, 0, 0);
+    controles.update();
 
     // Grupo que contendrá las etiquetas (se llena en el efecto 2).
     const grupoEtiquetas = new THREE.Group();
@@ -77,7 +129,6 @@ export default function VisorPuntos({ puntos, etiquetas, seleccionado, onSelecci
     escena.add(resaltado);
 
     let posiciones = new Float32Array(0);
-    const lim = limites(puntos);
     if (lim) {
       const { centro } = lim;
 
@@ -116,15 +167,9 @@ export default function VisorPuntos({ puntos, etiquetas, seleccionado, onSelecci
       escena.add(new THREE.Points(geometria, material));
 
       // 4) Una cuadrícula a la cota mínima para tener referencia del "piso".
-      const tamano = Math.max(lim.max.e - lim.min.e, lim.max.n - lim.min.n, 1);
       const grilla = new THREE.GridHelper(tamano * 1.2, 10, '#555', '#333');
       grilla.position.y = lim.min.z - centro.z;
       escena.add(grilla);
-
-      // 5) Colocamos la cámara para ver toda la nube en diagonal.
-      camara.position.set(tamano * 0.8, tamano * 0.8, tamano * 0.8);
-      controles.target.set(0, 0, 0);
-      controles.update();
     }
 
     // 6) Tocar un punto. Distinguimos "tocar" de "arrastrar para girar":
@@ -154,11 +199,33 @@ export default function VisorPuntos({ puntos, etiquetas, seleccionado, onSelecci
         if (d < mejorDist) { mejorDist = d; mejor = i; }
       }
       onSeleccionarRef.current?.(mejor); // null si tocó en un lugar vacío
+      if (modo === '2d') {
+        const r = pantallaAReal(ev);
+        callbacksRef.current.alTocarPlano?.(r.e, r.n);
+      }
     };
+
+    // En planta, convierte la posición del puntero en pantalla a (E, N) reales.
+    const pantallaAReal = (ev) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      const v = new THREE.Vector3(
+        ((ev.clientX - rect.left) / rect.width) * 2 - 1,
+        -((ev.clientY - rect.top) / rect.height) * 2 + 1,
+        0
+      ).unproject(camara);
+      return aReal(v.x, v.z);
+    };
+    const alMover = (ev) => {
+      if (modo !== '2d' || !callbacksRef.current.alMoverPuntero) return;
+      const r = pantallaAReal(ev);
+      callbacksRef.current.alMoverPuntero(r.e, r.n);
+    };
+    renderer.domElement.addEventListener('pointermove', alMover);
     renderer.domElement.addEventListener('pointerdown', alBajar);
     renderer.domElement.addEventListener('pointerup', alSubir);
 
     escenaRef.current = { grupoEtiquetas, resaltado, posiciones };
+    const limpiarExtra = callbacksRef.current.alCrearEscena?.({ escena, modo, aEscena, aReal });
 
     // 7) Bucle de dibujo: se repite en cada cuadro de pantalla.
     let idAnimacion;
@@ -175,8 +242,12 @@ export default function VisorPuntos({ puntos, etiquetas, seleccionado, onSelecci
       const w = contenedor.clientWidth;
       const h = contenedor.clientHeight;
       if (!w || !h) return;
-      camara.aspect = w / h;
-      camara.updateProjectionMatrix();
+      if (camara.isOrthographicCamera) {
+        encuadrarOrtografica(camara, camara.top - camara.bottom, w / h);
+      } else {
+        camara.aspect = w / h;
+        camara.updateProjectionMatrix();
+      }
       renderer.setSize(w, h);
       rendererEtiquetas.setSize(w, h);
     };
@@ -189,6 +260,8 @@ export default function VisorPuntos({ puntos, etiquetas, seleccionado, onSelecci
       observador.disconnect();
       renderer.domElement.removeEventListener('pointerdown', alBajar);
       renderer.domElement.removeEventListener('pointerup', alSubir);
+      renderer.domElement.removeEventListener('pointermove', alMover);
+      if (typeof limpiarExtra === 'function') limpiarExtra();
       controles.dispose();
       escena.traverse((obj) => {
         obj.geometry?.dispose();
@@ -199,7 +272,7 @@ export default function VisorPuntos({ puntos, etiquetas, seleccionado, onSelecci
       contenedor.removeChild(rendererEtiquetas.domElement);
       escenaRef.current = null;
     };
-  }, [puntos]);
+  }, [puntos, modo]);
 
   // ── Efecto 2: crea o quita las etiquetas "número · cota" ──
   useEffect(() => {
@@ -222,7 +295,7 @@ export default function VisorPuntos({ puntos, etiquetas, seleccionado, onSelecci
       grupoEtiquetas.clear();
       document.querySelectorAll('.etiqueta-punto').forEach((el) => el.remove());
     };
-  }, [etiquetas, puntos]);
+  }, [etiquetas, puntos, modo]);
 
   // ── Efecto 3: mueve el resaltado al punto seleccionado ──
   useEffect(() => {
@@ -237,7 +310,17 @@ export default function VisorPuntos({ puntos, etiquetas, seleccionado, onSelecci
     pos.setXYZ(0, posiciones[seleccionado * 3], posiciones[seleccionado * 3 + 1], posiciones[seleccionado * 3 + 2]);
     pos.needsUpdate = true;
     resaltado.visible = true;
-  }, [seleccionado, puntos]);
+  }, [seleccionado, puntos, modo]);
 
   return <div ref={contenedorRef} style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }} />;
+}
+
+// Ajusta una cámara ortográfica para que muestre "alto" metros en vertical,
+// con el ancho que corresponda a la proporción de la pantalla.
+function encuadrarOrtografica(camara, alto, aspecto) {
+  camara.top = alto / 2;
+  camara.bottom = -alto / 2;
+  camara.left = (-alto / 2) * aspecto;
+  camara.right = (alto / 2) * aspecto;
+  camara.updateProjectionMatrix();
 }
