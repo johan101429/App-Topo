@@ -15,6 +15,8 @@ export default function App() {
   const [nombreArchivo, setNombreArchivo] = useState('');
   const [puntos, setPuntos] = useState([]);
   const [errores, setErrores] = useState([]);
+  const [etiquetas, setEtiquetas] = useState(false);
+  const [seleccionado, setSeleccionado] = useState(null); // índice del punto tocado
 
   // Lee el texto de un CSV y guarda el resultado en el estado.
   function cargarTexto(nombre, texto) {
@@ -22,6 +24,7 @@ export default function App() {
     setNombreArchivo(nombre);
     setPuntos(resultado.puntos);
     setErrores(resultado.errores);
+    setSeleccionado(null);
   }
 
   // Se ejecuta cuando el usuario elige un archivo.
@@ -32,6 +35,7 @@ export default function App() {
   }
 
   const lim = limites(puntos);
+  const pt = seleccionado != null ? puntos[seleccionado] : null;
 
   return (
     <div className="app">
@@ -45,6 +49,12 @@ export default function App() {
         <button type="button" onClick={() => cargarTexto('levantamiento-ejemplo.csv', csvEjemplo)}>
           Cargar ejemplo
         </button>
+
+        <label className="opcion">
+          <input type="checkbox" checked={etiquetas} onChange={(e) => setEtiquetas(e.target.checked)} />
+          Mostrar número y cota en cada punto
+        </label>
+        <p className="ayuda">Toca un punto para ver toda su información.</p>
 
         {nombreArchivo && (
           <>
@@ -73,7 +83,26 @@ export default function App() {
       </aside>
 
       <main className="visor">
-        <VisorPuntos puntos={puntos} />
+        <VisorPuntos
+          puntos={puntos}
+          etiquetas={etiquetas}
+          seleccionado={seleccionado}
+          onSeleccionar={setSeleccionado}
+        />
+        {pt && (
+          <div className="ficha">
+            <button type="button" className="cerrar" onClick={() => setSeleccionado(null)} aria-label="Cerrar">×</button>
+            <strong>Punto {pt.p}</strong>
+            <table>
+              <tbody>
+                <tr><th>Norte</th><td>{fmt(pt.n)}</td></tr>
+                <tr><th>Este</th><td>{fmt(pt.e)}</td></tr>
+                <tr><th>Cota</th><td>{fmt(pt.z)}</td></tr>
+                <tr><th>Descripción</th><td>{pt.d || '—'}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        )}
       </main>
     </div>
   );
