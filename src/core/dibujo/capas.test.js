@@ -49,6 +49,7 @@ describe('proyecto', () => {
       capas: [{ nombre: '0', color: '#ffffff', visible: true }, { nombre: 'VIA', color: '#ff0000', visible: false }],
       capaActual: 'VIA',
       superficie: { ladoMaximo: 30 },
+      curvas: { intervalo: 0.5, cadaMayor: 4 },
     };
     const { proyecto } = textoAProyecto(proyectoATexto(datos));
     expect(proyecto).toEqual(datos);

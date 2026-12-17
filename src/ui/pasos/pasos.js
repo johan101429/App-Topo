@@ -15,8 +15,8 @@ export const PASOS = [
     explicacion: 'Une los puntos en triángulos (TIN) para formar el terreno. Las líneas del dibujo en 3D se apoyan sobre él.',
   },
   {
-    id: 'curvas', nombre: 'Curvas de nivel', corto: 'Curvas', icono: 'curvas', listo: false,
-    explicacion: 'Trazará las curvas de nivel cada cierto número de metros sobre la superficie.',
+    id: 'curvas', nombre: 'Curvas de nivel', corto: 'Curvas', icono: 'curvas', listo: true,
+    explicacion: 'Traza las curvas de nivel sobre la superficie cada cierto número de metros, con las mayores rotuladas.',
   },
   {
     id: 'corte', nombre: 'Corte y lleno', corto: 'Volumen', icono: 'corte', listo: false,
