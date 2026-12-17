@@ -2,7 +2,8 @@
 // core/proyecto.js
 // Guardar y abrir un proyecto completo en UN archivo de texto (JSON):
 // puntos del levantamiento + dibujo (entidades) + capas + opciones de
-// la superficie (el TIN no se guarda: se vuelve a calcular al abrir).
+// la superficie y de las curvas (el TIN y las curvas no se guardan: se
+// vuelven a calcular al abrir).
 //
 // El archivo lleva un "formato" y una "version" para que, si en el
 // futuro cambia la estructura, la app sepa leer los archivos viejos.
@@ -15,9 +16,9 @@ export const EXTENSION = '.apptopo.json';
 
 /**
  * Convierte el proyecto en texto para guardarlo.
- * @param {{nombre, puntos, entidades, capas, capaActual, superficie}} p
+ * @param {{nombre, puntos, entidades, capas, capaActual, superficie, curvas}} p
  */
-export function proyectoATexto({ nombre = '', puntos = [], entidades = [], capas = capasIniciales(), capaActual = CAPA_0, superficie = {} }) {
+export function proyectoATexto({ nombre = '', puntos = [], entidades = [], capas = capasIniciales(), capaActual = CAPA_0, superficie = {}, curvas = {} }) {
   return JSON.stringify({
     formato: FORMATO,
     version: VERSION,
@@ -28,6 +29,7 @@ export function proyectoATexto({ nombre = '', puntos = [], entidades = [], capas
     capaActual,
     entidades,
     superficie,
+    curvas,
   });
 }
 
@@ -61,7 +63,12 @@ export function textoAProyecto(texto) {
   const superficie = {};
   if (datos.superficie && Number(datos.superficie.ladoMaximo) > 0) superficie.ladoMaximo = Number(datos.superficie.ladoMaximo);
 
-  return { proyecto: { nombre: datos.nombre ?? '', puntos, entidades, capas, capaActual, superficie } };
+  // Opciones de las curvas de nivel.
+  const curvas = {};
+  if (Number(datos.curvas?.intervalo) > 0) curvas.intervalo = Number(datos.curvas.intervalo);
+  if (Number(datos.curvas?.cadaMayor) > 0) curvas.cadaMayor = Number(datos.curvas.cadaMayor);
+
+  return { proyecto: { nombre: datos.nombre ?? '', puntos, entidades, capas, capaActual, superficie, curvas } };
 }
 
 /** Nombre sugerido para el archivo, a partir del nombre del levantamiento. */

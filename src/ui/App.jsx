@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { leerPNEZD, limites } from '../core/puntos.js';
 import { crearTIN, numTriangulos } from '../core/tin.js';
+import { curvasDeNivel, cuantasCurvas } from '../core/curvas.js';
 import VisorPuntos from './VisorPuntos.jsx';
 import { useDibujo } from './dibujo/useDibujo.js';
 import BarraDibujo from './dibujo/BarraDibujo.jsx';
@@ -23,12 +24,16 @@ import MenuArchivo from './MenuArchivo.jsx';
 import Icono from './Icono.jsx';
 import CapaSuperficie from './superficie/CapaSuperficie.jsx';
 import PanelSuperficie from './superficie/PanelSuperficie.jsx';
+import CapaCurvas from './curvas/CapaCurvas.jsx';
+import PanelCurvas from './curvas/PanelCurvas.jsx';
 import './app.css';
 // "?raw" le pide a Vite el archivo como texto, para el botón de ejemplo.
 import csvEjemplo from '../../ejemplos/levantamiento-ejemplo.csv?raw';
 
 // Opciones iniciales de la superficie: sin lado máximo, visible y con bordes.
 const OPCIONES_SUPERFICIE = { ladoMaximo: 0, mostrar: true, malla: true };
+// Curvas: menores cada 1 m y mayores cada 5 curvas (5 m), con su cota rotulada.
+const OPCIONES_CURVAS = { intervalo: 1, cadaMayor: 5, mostrar: true, rotulos: true };
 
 const fmt = (x) => x.toLocaleString('es-CO', { maximumFractionDigits: 3 });
 
@@ -56,11 +61,20 @@ export default function App() {
     [puntos, optSuperficie.ladoMaximo],
   );
 
+  // ── Curvas de nivel (Hito 3): se trazan sobre el TIN ──
+  const [optCurvas, setOptCurvas] = useState(OPCIONES_CURVAS);
+  const hayTIN = tin != null && numTriangulos(tin) > 0;
+  const curvas = useMemo(
+    () => (hayTIN ? curvasDeNivel(tin, optCurvas.intervalo, optCurvas.cadaMayor) : null),
+    [tin, hayTIN, optCurvas.intervalo, optCurvas.cadaMayor],
+  );
+
   // Todo lo que forma el proyecto, convertido a texto (core/proyecto.js).
   const textoProyecto = () => proyectoATexto({
     nombre: nombreArchivo, puntos,
     entidades: dibujo.entidades, capas: dibujo.capas, capaActual: dibujo.capaActual,
     superficie: { ladoMaximo: optSuperficie.ladoMaximo },
+    curvas: { intervalo: optCurvas.intervalo, cadaMayor: optCurvas.cadaMayor },
   });
 
   // Pone en pantalla un proyecto leído (de un archivo o del autoguardado).
@@ -70,6 +84,7 @@ export default function App() {
     setErrores([]);
     setSeleccionado(null);
     setOptSuperficie({ ...OPCIONES_SUPERFICIE, ...p.superficie });
+    setOptCurvas({ ...OPCIONES_CURVAS, ...p.curvas });
     dibujo.cargar(p);
   }
 
@@ -103,7 +118,7 @@ export default function App() {
       setHayRecuperable(false); // ya se está trabajando en otro proyecto
     }, 500);
     return () => clearTimeout(t);
-  }, [puntos, nombreArchivo, dibujo.entidades, dibujo.capas, dibujo.capaActual, optSuperficie.ladoMaximo]);
+  }, [puntos, nombreArchivo, dibujo.entidades, dibujo.capas, dibujo.capaActual, optSuperficie.ladoMaximo, optCurvas.intervalo, optCurvas.cadaMayor]);
 
   async function guardarProyecto() {
     const error = await guardarArchivo(nombreDeProyecto(nombreArchivo), textoProyecto());
@@ -199,7 +214,8 @@ export default function App() {
   // Pasos con trabajo hecho (se marcan con ✓ en la barra).
   const hechos = [];
   if (puntos.length) hechos.push('puntos');
-  if (tin && numTriangulos(tin) > 0) hechos.push('superficie');
+  if (hayTIN) hechos.push('superficie');
+  if (curvas?.length) hechos.push('curvas');
   if (dibujo.entidades.length) hechos.push('dibujo');
 
   return (
@@ -305,6 +321,14 @@ export default function App() {
             />
           )}
 
+          {pasoId === 'curvas' && (
+            <PanelCurvas
+              curvas={curvas} total={hayTIN ? cuantasCurvas(tin, optCurvas.intervalo) : 0}
+              opciones={optCurvas} alCambiar={setOptCurvas}
+              irASuperficie={() => elegirPaso('superficie')}
+            />
+          )}
+
           {pasoId === 'dibujo' && (
             <>
               <p className="ayuda">Elige una herramienta en la barra sobre el plano.</p>
@@ -345,6 +369,11 @@ export default function App() {
           <CapaSuperficie
             ctx={escenaCtx} tin={tin}
             visible={optSuperficie.mostrar} malla={optSuperficie.malla}
+          />
+          <CapaCurvas
+            ctx={escenaCtx} curvas={optCurvas.mostrar ? curvas : null} rotulos={optCurvas.rotulos}
+            sobreSuperficie={optSuperficie.mostrar}
+            tamano={lim ? Math.max(lim.max.e - lim.min.e, lim.max.n - lim.min.n, 1) : 100}
           />
           <CapaDibujo
             ctx={escenaCtx}

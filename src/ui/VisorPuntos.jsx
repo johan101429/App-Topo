@@ -242,7 +242,9 @@ export default function VisorPuntos({
       idAnimacion = requestAnimationFrame(animar);
       controles.update();
       renderer.render(escena, camara);
-      if (grupoEtiquetas.children.length > 0) rendererEtiquetas.render(escena, camara);
+      // Las etiquetas HTML (puntos, rótulos de curvas...) se dibujan siempre:
+      // otras capas también pueden agregar las suyas a la escena.
+      rendererEtiquetas.render(escena, camara);
     };
     animar();
 
