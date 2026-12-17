@@ -96,6 +96,8 @@ export function buscarReferencia(cursor, { entidades = [], puntosTopo = [], tole
       }
     }
 
+    if (ent.tipo === 'arco' && on.has('centro')) candidato('centro', ent.centro);
+
     for (const [a, b] of segmentosDe(ent)) {
       if (distanciaASegmento(cursor, a, b) <= tolerancia) tramosCerca.push([a, b]);
     }

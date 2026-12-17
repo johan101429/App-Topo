@@ -9,6 +9,7 @@
 // ─────────────────────────────────────────────────────────────
 import { useEffect, useState } from 'react';
 import { procesar, ESTADO_INICIAL, mensajeDe, ultimoPunto, vistaPrevia } from '../../core/dibujo/comandos.js';
+import { pideObjeto, pideTextoLibre, ayudaEntrada } from '../../core/dibujo/comandosEdicion.js';
 import { buscarReferencia } from '../../core/dibujo/referencias.js';
 import { aplicarOrto } from '../../core/dibujo/coordenadas.js';
 import {
@@ -33,20 +34,27 @@ export function useDibujo(puntos) {
   const [orto, setOrto] = useState(false);
   const [capas, setCapas] = useState(capasIniciales);
   const [capaActual, setCapaActual] = useState(CAPA_0); // donde caen los objetos nuevos
+  // Altura (en metros reales) de los textos y cotas nuevos. Para un plano a
+  // escala 1:500, 1 m de altura se imprime de 2 mm.
+  const [alturaTexto, setAlturaTexto] = useState(1);
 
   // Solo se ven (y se imantan) los objetos de capas visibles.
   const visibles = entidadesVisibles(entidades, capas);
 
+  // Lo que los comandos necesitan saber del dibujo: los objetos que se ven
+  // (para tocarlos y recortar contra ellos), la capa actual (ahí caen los
+  // objetos nuevos) y la altura de los textos.
+  const ctx = { entidades: visibles, capa: capaActual, alturaTexto };
+
   // Aplica un evento al comando y guarda las entidades nuevas.
   function enviar(evento) {
-    const r = procesar(cmd, evento);
+    const r = procesar(cmd, evento, ctx);
     setCmd(r.estado);
     setError(r.error);
     if (r.nuevas.length > 0 || r.eliminar.length > 0) {
       setHistorial((h) => [...h, entidades]);
-      // Los objetos nuevos van a la capa actual.
-      const nuevas = r.nuevas.map((e) => ({ ...e, capa: capaActual }));
-      setEntidades(entidades.filter((e) => !r.eliminar.includes(e.id)).concat(nuevas));
+      // Lo modificado (desplazar, recortar...) reemplaza al original.
+      setEntidades(entidades.filter((e) => !r.eliminar.includes(e.id)).concat(r.nuevas));
     }
     if (!r.estado.comando) setReferencia(null);
     return r;
@@ -54,13 +62,15 @@ export function useDibujo(puntos) {
 
   // Convierte la posición del puntero en el punto que se usará:
   // primero el imán (referencia a objetos), si no hay, el modo orto.
+  // Si el comando pide tocar un OBJETO (no un punto), no se usa el imán.
   function resolver(e, n, info) {
     const crudo = { x: e, y: n };
     const ultimo = ultimoPunto(cmd);
     const tolerancia = (IMAN_PX[info?.tipoPuntero] ?? 16) * (info?.metrosPorPixel || 0);
+    if (pideObjeto(cmd)) return { punto: crudo, crudo, tolerancia, ref: null };
     const ref = buscarReferencia(crudo, { entidades: visibles, puntosTopo: puntos, tolerancia, activas, ultimo });
-    if (ref) return { punto: ref.punto, ref };
-    return { punto: orto ? aplicarOrto(crudo, ultimo) : crudo, ref: null };
+    if (ref) return { punto: ref.punto, crudo, tolerancia, ref };
+    return { punto: orto ? aplicarOrto(crudo, ultimo) : crudo, crudo, tolerancia, ref: null };
   }
 
   function alMoverPuntero(e, n, info) {
@@ -72,10 +82,10 @@ export function useDibujo(puntos) {
 
   function alTocarPlano(e, n, info) {
     if (!cmd.comando) return;
-    const { punto, ref } = resolver(e, n, info);
+    const { punto, crudo, tolerancia, ref } = resolver(e, n, info);
     setCursor(punto);
     setReferencia(ref);
-    enviar({ tipo: 'punto', punto });
+    enviar({ tipo: 'punto', punto, crudo, tolerancia });
   }
 
   // Deshacer: dentro de un comando quita el último punto; si no, la última acción.
@@ -132,6 +142,7 @@ export function useDibujo(puntos) {
     setEntidades(p.entidades ?? []);
     setCapas(p.capas ?? capasIniciales());
     setCapaActual(p.capaActual ?? CAPA_0);
+    setAlturaTexto(p.alturaTexto > 0 ? p.alturaTexto : 1);
     setHistorial([]);
     setReferencia(null);
     setError(null);
@@ -166,7 +177,14 @@ export function useDibujo(puntos) {
     error,
     cursor,
     referencia,
-    previa: vistaPrevia(cmd, cursor),
+    previa: vistaPrevia(cmd, cursor, ctx),
+    // Objetos elegidos en el comando actual (se pintan resaltados).
+    resaltadas: cmd.objetivo ? [...cmd.seleccion, cmd.objetivo] : cmd.seleccion,
+    pideTextoLibre: pideTextoLibre(cmd),
+    ayudaEntrada: ayudaEntrada(cmd),
+    fase: cmd.fase,
+    alturaTexto,
+    setAlturaTexto,
     activas,
     setActivas,
     orto,

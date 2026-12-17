@@ -6,17 +6,18 @@
 // EXPORTAR: escribimos un DXF versión R12 (AC1009), la más sencilla y
 // la que abre cualquier programa. Coordenadas REALES (Este, Norte, Cota).
 //   - Capas con su color (el color de AutoCAD más parecido) y ocultas.
-//   - LINE, POLYLINE (3D si todos sus vértices tienen cota), CIRCLE.
+//   - LINE, POLYLINE (3D si todos sus vértices tienen cota), CIRCLE, ARC, TEXT.
+//   - Las cotas (medidas) van "explotadas": líneas + TEXT en su capa.
 //   - Puntos topográficos: POINT con su cota + textos de número, cota
 //     y descripción en capas separadas (para poder apagarlas).
 //
 // IMPORTAR: usamos la librería dxf-parser y convertimos lo que
-// entendemos (LINE, LWPOLYLINE, POLYLINE, CIRCLE, ARC, POINT) a
+// entendemos (LINE, LWPOLYLINE, POLYLINE, CIRCLE, ARC, TEXT, POINT) a
 // nuestras entidades. Lo demás se cuenta y se informa.
 // ─────────────────────────────────────────────────────────────
 import DxfParser from 'dxf-parser';
 import ACI from 'dxf-parser/dist/AutoCadColorIndex.js';
-import { crearLinea, crearPolilinea, crearCirculo } from './dibujo/entidades.js';
+import { crearLinea, crearPolilinea, crearCirculo, crearArco, crearTexto, trazosDe, textosDe } from './dibujo/entidades.js';
 import { CAPA_0 } from './dibujo/capas.js';
 
 // Capas para los puntos del levantamiento en el DXF.
@@ -85,10 +86,12 @@ export function exportarDXF({ puntos = [], entidades = [], capas = [] }, opcione
   for (const e of entidades) {
     if (e.tipo === 'linea') { anotar(e.a); anotar(e.b); }
     if (e.tipo === 'polilinea') e.vertices.forEach(anotar);
-    if (e.tipo === 'circulo') {
+    if (e.tipo === 'circulo' || e.tipo === 'arco') {
       anotar({ x: e.centro.x - e.radio, y: e.centro.y - e.radio });
       anotar({ x: e.centro.x + e.radio, y: e.centro.y + e.radio });
     }
+    if (e.tipo === 'texto') anotar(e.posicion);
+    if (e.tipo === 'cota') { anotar(e.a); anotar(e.b); anotar(e.linea); }
   }
   const min = xs.length ? { x: Math.min(...xs), y: Math.min(...ys), z: Math.min(...zs) } : { x: 0, y: 0, z: 0 };
   const max = xs.length ? { x: Math.max(...xs), y: Math.max(...ys), z: Math.max(...zs) } : { x: 100, y: 100, z: 0 };
@@ -151,6 +154,20 @@ export function exportarDXF({ puntos = [], entidades = [], capas = [] }, opcione
       par(0, 'CIRCLE'); par(8, capa);
       xyz(e.centro, 0);
       par(40, num(e.radio));
+    } else if (e.tipo === 'arco') {
+      par(0, 'ARC'); par(8, capa);
+      xyz(e.centro, 0);
+      par(40, num(e.radio)); par(50, num(e.inicio)); par(51, num(e.fin));
+    } else if (e.tipo === 'texto' || e.tipo === 'cota') {
+      // Las cotas se exportan como sus líneas sueltas más el texto de la medida.
+      if (e.tipo === 'cota') {
+        for (const t of trazosDe(e)) {
+          par(0, 'LINE'); par(8, capa);
+          xyz(t[0], 0);
+          par(11, num(t[1].x)); par(21, num(t[1].y)); par(31, 0);
+        }
+      }
+      for (const t of textosDe(e)) escribirTexto(par, xyz, capa, t);
     }
   }
 
@@ -175,22 +192,20 @@ export function exportarDXF({ puntos = [], entidades = [], capas = [] }, opcione
   return L.join('\r\n') + '\r\n';
 }
 
-// ── Importar ─────────────────────────────────────────────────
-
-/** Convierte un arco (centro, radio, ángulos en radianes) en vértices. */
-function verticesDeArco(c, r, a1, a2, z) {
-  let barrido = a2 - a1;
-  while (barrido <= 0) barrido += Math.PI * 2; // los arcos van en sentido antihorario
-  const n = Math.max(8, Math.ceil((barrido / (Math.PI * 2)) * 64));
-  const v = [];
-  for (let i = 0; i <= n; i++) {
-    const a = a1 + (barrido * i) / n;
-    const p = { x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) };
-    if (typeof z === 'number') p.z = z;
-    v.push(p);
+/** Escribe un TEXT (izquierda o centrado) con su giro. */
+function escribirTexto(par, xyz, capa, t) {
+  par(0, 'TEXT'); par(8, capa);
+  xyz(t.posicion, 0);
+  par(40, num(t.altura)); par(1, textoDXF(t.texto));
+  if (t.angulo) par(50, num(t.angulo));
+  if (t.alineacion === 'centro') {
+    // Centrado: AutoCAD usa el "punto de alineación" (11, 21) con 72 = 1.
+    par(72, 1);
+    par(11, num(t.posicion.x)); par(21, num(t.posicion.y)); par(31, 0);
   }
-  return v;
 }
+
+// ── Importar ─────────────────────────────────────────────────
 
 /**
  * Vértices de una polilínea con "bulge" (tramos en arco de LWPOLYLINE).
@@ -221,6 +236,11 @@ function expandirBulges(vs, cerrada) {
     }
   }
   return out;
+}
+
+/** Deshace el \\U+00F1 de AutoCAD (tildes y ñ). */
+function decodificar(t) {
+  return String(t).replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 }
 
 /** Punto {x,y,z?}: la cota se conserva solo si no es 0 (0 = dibujo plano). */
@@ -286,7 +306,18 @@ export function importarDXF(texto) {
         nueva = crearCirculo(punto(e.center, 0), e.radius, capa);
         break;
       case 'ARC':
-        nueva = crearPolilinea(verticesDeArco(e.center, e.radius, e.startAngle, e.endAngle, e.center.z || undefined), false, capa);
+        // dxf-parser entrega los ángulos en radianes; los guardamos en grados.
+        nueva = crearArco(punto(e.center, 0), e.radius, (e.startAngle * 180) / Math.PI, (e.endAngle * 180) / Math.PI, capa);
+        break;
+      case 'TEXT':
+        // Los textos de las etiquetas de puntos se usan más abajo.
+        if (capa.startsWith('PUNTOS-')) continue;
+        if (!e.text) break;
+        {
+          const centrado = e.halign === 1 || e.halign === 4;
+          const pos = centrado && e.endPoint ? e.endPoint : e.startPoint;
+          nueva = crearTexto(punto(pos, 0), decodificar(e.text), e.textHeight || 1, e.rotation || 0, capa, centrado ? 'centro' : 'izquierda');
+        }
         break;
       case 'POINT':
         // Un POINT con cota se toma como punto topográfico.
@@ -295,7 +326,7 @@ export function importarDXF(texto) {
         continue;
       default:
         // Los textos de las etiquetas de puntos se usan más abajo, no se cuentan como perdidos.
-        if (!(e.type === 'TEXT' && capa.startsWith('PUNTOS-'))) contar(ignoradas, e.type);
+        contar(ignoradas, e.type);
         continue;
     }
     if (nueva) {
@@ -324,7 +355,7 @@ export function importarDXF(texto) {
   for (const pt of puntos) {
     const et = etiquetas.get(clave(pt.e, pt.n));
     if (et?.p) pt.p = et.p;
-    if (et?.d) pt.d = et.d.replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+    if (et?.d) pt.d = decodificar(et.d);
   }
 
   // Las capas de etiquetas de puntos no hacen falta en el dibujo.
