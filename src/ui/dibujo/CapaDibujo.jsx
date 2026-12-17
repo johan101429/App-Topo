@@ -101,7 +101,7 @@ function texturaCuadro() {
   return new THREE.CanvasTexture(lienzo);
 }
 
-export default function CapaDibujo({ ctx, entidades, capas, previa, referencia, puntos }) {
+export default function CapaDibujo({ ctx, entidades, capas, previa, referencia, puntos, tin }) {
   // Objetos de Three que se crean una vez por escena.
   const [capa, setCapa] = useState(null);
 
@@ -136,10 +136,10 @@ export default function CapaDibujo({ ctx, entidades, capas, previa, referencia, 
   useEffect(() => {
     if (!capa) return;
     // En 2D la altura no importa (vista desde arriba): va a la cota central.
-    // En 3D cada punto va a su cota o a la del terreno.
-    const cotaDe = capa.en3D ? (p) => cotaDeVertice(p, puntos) : () => undefined;
+    // En 3D cada punto va a su cota o a la del terreno (sobre el TIN si existe).
+    const cotaDe = capa.en3D ? (p) => cotaDeVertice(p, puntos, 0, tin) : () => undefined;
     ponerTramos(capa.dibujo, aTramos(entidades, capa.aEscena, cotaDe, capa.en3D, (e) => colorDe(e, capas)));
-  }, [capa, entidades, capas, puntos]);
+  }, [capa, entidades, capas, puntos, tin]);
 
   // 3) Línea elástica y marcador: cambian con cada movimiento del cursor.
   useEffect(() => {

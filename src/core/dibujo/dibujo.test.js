@@ -5,6 +5,7 @@ import { procesar, ESTADO_INICIAL, mensajeDe, vistaPrevia } from './comandos.js'
 import { crearLinea, crearPolilinea, crearCirculo } from './entidades.js';
 import { interseccionSegmentos } from './geometria.js';
 import { cotaTerreno, cotaDeVertice } from './cotas.js';
+import { crearTIN } from '../tin.js';
 
 const cerca = (p, x, y) => {
   expect(p.x).toBeCloseTo(x, 6);
@@ -183,6 +184,15 @@ describe('cotas', () => {
   it('un vértice con z conserva su cota', () => {
     expect(cotaDeVertice({ x: 5, y: 5, z: 42 }, puntos)).toBe(42);
     expect(cotaDeVertice({ x: 5, y: 5 }, [], 7)).toBe(7);
+  });
+
+  it('con TIN usa la cota exacta del terreno y, fuera de él, la estimada', () => {
+    const pts = [
+      { p: '1', e: 0, n: 0, z: 100.4 }, { p: '2', e: 10, n: 0, z: 103.1 }, { p: '3', e: 0, n: 10, z: 101.6 },
+    ];
+    const tin = crearTIN(pts);
+    expect(cotaDeVertice({ x: 5, y: 0 }, pts, 0, tin)).toBeCloseTo(101.75, 9);
+    expect(cotaDeVertice({ x: 8, y: 8 }, pts, 0, tin)).toBeCloseTo(cotaTerreno({ x: 8, y: 8 }, pts), 9);
   });
   it('la polilínea guarda la cota de los vértices pegados a puntos', () => {
     let estado = ESTADO_INICIAL; const nuevas = [];
