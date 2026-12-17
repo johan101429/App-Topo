@@ -9,7 +9,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { leerPNEZD, limites } from '../core/puntos.js';
 import { crearTIN, numTriangulos } from '../core/tin.js';
 import { curvasDeNivel, cuantasCurvas } from '../core/curvas.js';
-import { piezasCorteLleno, corteYLleno, cotaDeEquilibrio } from '../core/volumen.js';
+import { piezasCorteLleno, sumarPiezas, cotaDeEquilibrio } from '../core/volumen.js';
+import { areaPoligono, recortarTIN, areaDeEntidad } from '../core/area.js';
+import { areaPlanta } from '../core/tin.js';
 import VisorPuntos from './VisorPuntos.jsx';
 import { useDibujo } from './dibujo/useDibujo.js';
 import BarraDibujo from './dibujo/BarraDibujo.jsx';
@@ -29,6 +31,9 @@ import CapaCurvas from './curvas/CapaCurvas.jsx';
 import PanelCurvas from './curvas/PanelCurvas.jsx';
 import CapaVolumen from './volumen/CapaVolumen.jsx';
 import PanelVolumen, { leerCota } from './volumen/PanelVolumen.jsx';
+import CapaArea from './volumen/CapaArea.jsx';
+import BarraArea from './volumen/BarraArea.jsx';
+import { useArea } from './volumen/useArea.js';
 import './app.css';
 // "?raw" le pide a Vite el archivo como texto, para el botón de ejemplo.
 import csvEjemplo from '../../ejemplos/levantamiento-ejemplo.csv?raw';
@@ -38,7 +43,9 @@ const OPCIONES_SUPERFICIE = { ladoMaximo: 0, mostrar: true, malla: true };
 // Curvas: menores cada 1 m y mayores cada 5 curvas (5 m), con su cota rotulada.
 const OPCIONES_CURVAS = { intervalo: 1, cadaMayor: 5, mostrar: true, rotulos: true };
 // Corte y lleno: la cota de diseño se guarda como texto (lo que escribe el usuario).
-const OPCIONES_VOLUMEN = { cotaTexto: '', pintar: true, plano: true };
+// donde: 'todo' (todo el terreno) o 'area' (solo dentro del polígono `area`).
+const OPCIONES_VOLUMEN = { cotaTexto: '', pintar: true, plano: true, donde: 'todo', area: null };
+const NOMBRE_TIPO = { polilinea: 'Polilínea cerrada', circulo: 'Círculo' };
 
 const fmt = (x) => x.toLocaleString('es-CO', { maximumFractionDigits: 3 });
 
@@ -77,12 +84,35 @@ export default function App() {
   // ── Corte y lleno (Hito 4) contra una cota de diseño ──
   const [optVolumen, setOptVolumen] = useState(OPCIONES_VOLUMEN);
   const cotaDiseno = leerCota(optVolumen.cotaTexto);
+  // Si se eligió "solo un área" pero todavía no se ha marcado, no hay cálculo.
+  const soloArea = optVolumen.donde === 'area';
+  const areaCalculo = soloArea ? optVolumen.area : null;
+  const sePuedeCalcular = hayTIN && (!soloArea || areaCalculo != null);
   const piezas = useMemo(
-    () => (hayTIN && cotaDiseno != null ? piezasCorteLleno(tin, cotaDiseno) : null),
-    [tin, hayTIN, cotaDiseno],
+    () => (sePuedeCalcular && cotaDiseno != null ? piezasCorteLleno(tin, cotaDiseno, areaCalculo) : null),
+    [tin, sePuedeCalcular, cotaDiseno, areaCalculo],
   );
-  const volumen = useMemo(() => (piezas ? corteYLleno(tin, cotaDiseno) : null), [piezas]);
-  const equilibrio = useMemo(() => (hayTIN ? cotaDeEquilibrio(tin) : null), [tin, hayTIN]);
+  const volumen = useMemo(() => (piezas ? sumarPiezas(piezas) : null), [piezas]);
+  const equilibrio = useMemo(
+    () => (sePuedeCalcular ? cotaDeEquilibrio(tin, 0.001, areaCalculo) : null),
+    [tin, sePuedeCalcular, areaCalculo],
+  );
+  // Tamaño del área elegida y cuánto de ella tiene terreno debajo.
+  const infoArea = useMemo(() => {
+    if (!areaCalculo || !hayTIN) return null;
+    const conTerreno = recortarTIN(tin, areaCalculo).reduce((s, t) => s + areaPlanta(...t), 0);
+    return { area: areaPoligono(areaCalculo), conTerreno };
+  }, [tin, hayTIN, areaCalculo]);
+  // Objetos del dibujo que sirven como área (polilíneas cerradas y círculos).
+  const objetosArea = useMemo(() => dibujo.entidades
+    .map((ent) => ({ ent, area: areaDeEntidad(ent) }))
+    .filter((o) => o.area)
+    .map(({ ent, area }, i) => ({
+      id: ent.id, area,
+      nombre: `${NOMBRE_TIPO[ent.tipo]} ${i + 1} · capa ${ent.capa} · ${areaPoligono(area).toLocaleString('es-CO', { maximumFractionDigits: 1 })} m²`,
+    })), [dibujo.entidades]);
+  // Marcar el área tocando el plano.
+  const marcarArea = useArea(puntos, dibujo.entidades, (area) => setOptVolumen((o) => ({ ...o, donde: 'area', area })));
 
   // Todo lo que forma el proyecto, convertido a texto (core/proyecto.js).
   const textoProyecto = () => proyectoATexto({
@@ -90,7 +120,10 @@ export default function App() {
     entidades: dibujo.entidades, capas: dibujo.capas, capaActual: dibujo.capaActual,
     superficie: { ladoMaximo: optSuperficie.ladoMaximo },
     curvas: { intervalo: optCurvas.intervalo, cadaMayor: optCurvas.cadaMayor },
-    volumen: cotaDiseno != null ? { cotaDiseno } : {},
+    volumen: {
+      ...(cotaDiseno != null ? { cotaDiseno } : {}),
+      ...(optVolumen.area ? { area: optVolumen.area, soloArea } : {}),
+    },
   });
 
   // Pone en pantalla un proyecto leído (de un archivo o del autoguardado).
@@ -101,7 +134,13 @@ export default function App() {
     setSeleccionado(null);
     setOptSuperficie({ ...OPCIONES_SUPERFICIE, ...p.superficie });
     setOptCurvas({ ...OPCIONES_CURVAS, ...p.curvas });
-    setOptVolumen({ ...OPCIONES_VOLUMEN, cotaTexto: p.volumen?.cotaDiseno != null ? String(p.volumen.cotaDiseno) : '' });
+    setOptVolumen({
+      ...OPCIONES_VOLUMEN,
+      cotaTexto: p.volumen?.cotaDiseno != null ? String(p.volumen.cotaDiseno) : '',
+      area: p.volumen?.area ?? null,
+      donde: p.volumen?.area && p.volumen?.soloArea ? 'area' : 'todo',
+    });
+    marcarArea.cancelar();
     dibujo.cargar(p);
   }
 
@@ -135,7 +174,7 @@ export default function App() {
       setHayRecuperable(false); // ya se está trabajando en otro proyecto
     }, 500);
     return () => clearTimeout(t);
-  }, [puntos, nombreArchivo, dibujo.entidades, dibujo.capas, dibujo.capaActual, optSuperficie.ladoMaximo, optCurvas.intervalo, optCurvas.cadaMayor, cotaDiseno]);
+  }, [puntos, nombreArchivo, dibujo.entidades, dibujo.capas, dibujo.capaActual, optSuperficie.ladoMaximo, optCurvas.intervalo, optCurvas.cadaMayor, cotaDiseno, optVolumen.area, soloArea]);
 
   async function guardarProyecto() {
     const error = await guardarArchivo(nombreDeProyecto(nombreArchivo), textoProyecto());
@@ -192,9 +231,19 @@ export default function App() {
     dibujo.iniciar(comando);
   }
 
+  // Marcar el área de corte y lleno: como al dibujar, se pasa a planta
+  // y en celular se baja el panel para dejar el plano libre.
+  function dibujarArea() {
+    setModo('2d');
+    setSeleccionado(null);
+    setPlegado(true);
+    marcarArea.iniciar();
+  }
+
   // Al volver a 3D se sale del comando en curso.
   function cambiarModo(m) {
     if (m === '3d' && dibujo.comando) dibujo.cancelar();
+    if (m === '3d' && marcarArea.activo) marcarArea.cancelar();
     setModo(m);
   }
 
@@ -218,10 +267,16 @@ export default function App() {
   // se cancela el comando para no dejarlo a medias.
   function elegirPaso(id) {
     if (id !== 'dibujo' && dibujo.comando) dibujo.cancelar();
+    if (id !== 'corte' && marcarArea.activo) marcarArea.cancelar();
     setPasoId(id);
   }
 
   const lim = limites(puntos);
+  // El plano de diseño en 3D cubre el área elegida, o todo el levantamiento.
+  const limPlano = useMemo(
+    () => limites(areaCalculo ? areaCalculo.map((v) => ({ ...v, z: 0 })) : puntos),
+    [areaCalculo, puntos],
+  );
   const pt = seleccionado != null ? puntos[seleccionado] : null;
 
   const paso = buscarPaso(pasoId);
@@ -237,7 +292,7 @@ export default function App() {
   if (dibujo.entidades.length) hechos.push('dibujo');
 
   return (
-    <div className={dibujo.comando ? 'app dibujando' : 'app'}>
+    <div className={dibujo.comando || marcarArea.activo ? 'app dibujando' : 'app'}>
       <header className="cabecera">
         <strong className="marca">App-Topo</strong>
         <span className="nombre-proyecto">{nombreArchivo || 'Proyecto nuevo'}</span>
@@ -353,6 +408,7 @@ export default function App() {
               rangoZ={hayTIN && lim ? { min: lim.min.z, max: lim.max.z } : null}
               opciones={optVolumen} alCambiar={setOptVolumen}
               irASuperficie={() => elegirPaso('superficie')}
+              infoArea={soloArea ? infoArea : null} objetos={objetosArea} alDibujarArea={dibujarArea}
             />
           )}
 
@@ -387,10 +443,11 @@ export default function App() {
             etiquetas={etiquetas}
             seleccionado={seleccionado}
             // Mientras se dibuja, tocar un punto no abre la ficha (lo usa el imán).
-            onSeleccionar={(i) => { if (!dibujo.comando) setSeleccionado(i); }}
+            onSeleccionar={(i) => { if (!dibujo.comando && !marcarArea.activo) setSeleccionado(i); }}
             modo={modo}
-            alTocarPlano={dibujo.alTocarPlano}
-            alMoverPuntero={dibujo.alMoverPuntero}
+            // Mientras se marca el área de corte y lleno, los toques van a ella.
+            alTocarPlano={marcarArea.activo ? marcarArea.alTocarPlano : dibujo.alTocarPlano}
+            alMoverPuntero={marcarArea.activo ? marcarArea.alMoverPuntero : dibujo.alMoverPuntero}
             alCrearEscena={(ctx) => { setEscenaCtx(ctx); return () => setEscenaCtx(null); }}
           />
           <CapaSuperficie
@@ -405,8 +462,14 @@ export default function App() {
           {/* Las zonas de corte y lleno solo se pintan en su paso. */}
           <CapaVolumen
             ctx={escenaCtx} piezas={pasoId === 'corte' && optVolumen.pintar ? piezas : null}
-            cotaDiseno={cotaDiseno} plano={optVolumen.plano} limites={lim}
+            cotaDiseno={cotaDiseno} plano={optVolumen.plano} limites={limPlano}
           />
+          <CapaArea
+            ctx={escenaCtx} tin={tin}
+            area={pasoId === 'corte' && soloArea ? optVolumen.area : null}
+            marcando={marcarArea.activo ? marcarArea : null}
+          />
+          {marcarArea.activo && <BarraArea marcar={marcarArea} />}
           <CapaDibujo
             ctx={escenaCtx}
             entidades={dibujo.visibles}
