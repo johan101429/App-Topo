@@ -17,6 +17,7 @@ import { useDibujo } from './dibujo/useDibujo.js';
 import BarraDibujo from './dibujo/BarraDibujo.jsx';
 import CapaDibujo from './dibujo/CapaDibujo.jsx';
 import PanelCapas from './dibujo/PanelCapas.jsx';
+import MenuCapas from './capas/MenuCapas.jsx';
 import { proyectoATexto, textoAProyecto, nombreArchivo as nombreDeProyecto } from '../core/proyecto.js';
 import { guardarArchivo, autoguardar, leerAutoguardado } from './archivos.js';
 import { exportarDXF, importarDXF } from '../core/dxf.js';
@@ -220,7 +221,7 @@ export default function App() {
     const archivo = evento.target.files[0];
     evento.target.value = '';
     if (!archivo) return;
-    const r = importarDXF(await archivo.text());
+    const r = importarDXF(await archivo.text(), { alturaTexto: dibujo.alturaTexto });
     if (r.error) { setAvisoArchivo(r.error); return; }
     dibujo.agregar(r.entidades, r.capas);
     // Los POINT del DXF se usan como puntos topográficos solo si no hay
@@ -537,6 +538,14 @@ export default function App() {
             <button type="button" aria-pressed={modo === '2d'} onClick={() => cambiarModo('2d')}>2D</button>
             <button type="button" aria-pressed={modo === '3d'} onClick={() => cambiarModo('3d')}>3D</button>
           </div>
+          {/* Prender y apagar capas desde cualquier paso. En Planos decide qué sale en el PDF. */}
+          <MenuCapas
+            dibujo={dibujo}
+            terreno={[
+              ...(hayTIN ? [{ id: 'superficie', nombre: 'Superficie (TIN)', visible: optSuperficie.mostrar, alCambiar: (v) => setOptSuperficie((o) => ({ ...o, mostrar: v })) }] : []),
+              ...(curvas?.length ? [{ id: 'curvas', nombre: 'Curvas de nivel', visible: optCurvas.mostrar, alCambiar: (v) => setOptCurvas((o) => ({ ...o, mostrar: v })) }] : []),
+            ]}
+          />
           {avisoArchivo && (
             <div className="aviso" role="status">
               {avisoArchivo}

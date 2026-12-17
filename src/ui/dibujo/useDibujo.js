@@ -13,7 +13,7 @@ import { pideObjeto, pideTextoLibre, ayudaEntrada } from '../../core/dibujo/coma
 import { buscarReferencia } from '../../core/dibujo/referencias.js';
 import { aplicarOrto } from '../../core/dibujo/coordenadas.js';
 import {
-  capasIniciales, crearCapa, cambiarCapa, renombrarCapa, eliminarCapa, entidadesVisibles, CAPA_0,
+  capasIniciales, crearCapa, cambiarCapa, verTodas, renombrarCapa, eliminarCapa, entidadesVisibles, CAPA_0,
 } from '../../core/dibujo/capas.js';
 
 // Referencias encendidas al empezar (como los valores por defecto de AutoCAD,
@@ -170,6 +170,7 @@ export function useDibujo(puntos) {
     renombrar,
     borrarCapa,
     cambiarCapa: (nombre, cambios) => setCapas(cambiarCapa(capas, nombre, cambios)),
+    verTodas: (visible) => setCapas(verTodas(capas, visible)),
     cargar,
     comando: cmd.comando,
     numPuntos: cmd.puntos.length,

@@ -47,6 +47,11 @@ export function cambiarCapa(capas, nombre, cambios) {
   return capas.map((c) => (c.nombre === nombre ? { ...c, ...cambios } : c));
 }
 
+/** Prende (visible = true) o apaga todas las capas de una vez. */
+export function verTodas(capas, visible) {
+  return capas.map((c) => (c.visible === visible ? c : { ...c, visible }));
+}
+
 /**
  * Renombra una capa y también las entidades que la usan.
  * Devuelve { capas, entidades, error }.
