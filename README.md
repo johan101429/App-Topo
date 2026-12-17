@@ -2,7 +2,15 @@
 
 App web de modelado 2D/3D con importación de levantamientos topográficos.
 
-## Estado: Hito 1 — cargar puntos (PNEZD) desde .csv o .txt y verlos en 3D
+## Estado
+
+La app trabaja por pasos:
+
+1. **Puntos**: cargar PNEZD desde .csv o .txt y verlos en 2D/3D.
+2. **Superficie** TIN, 3. **Curvas de nivel**, 4. **Corte y lleno** (todo el terreno o un área).
+5. **Dibujo**: línea, polilínea, círculo; edición (mover, copiar, recortar,
+   equidistancia, borrar); textos y cotas; capas; DXF.
+6. **Planos**: hoja con marco, rótulo, norte, escala gráfica y cuadrícula; descarga en PDF vectorial.
 
 ## Cómo usarla
 
@@ -42,10 +50,15 @@ Los puntos se colorean por cota (azul bajo, rojo alto).
 src/
   core/   Datos y cálculos. Sin React ni Three.js. Se puede probar sin navegador.
     puntos.js        leerPNEZD(texto) y limites(puntos)
-    puntos.test.js   pruebas
+    tin.js, curvas.js, volumen.js, area.js   topografía
+    dibujo/          entidades, comandos, edición (edicion.js), cotas de medida (acotar.js)
+    plano.js         arma la hoja del plano (primitivas en mm)
+    pdf.js           escribe el PDF a partir de esas primitivas
+    *.test.js        pruebas
   ui/     Interfaz.
     App.jsx          pantalla principal
     VisorPuntos.jsx  visor 3D con Three.js
+    dibujo/, planos/, superficie/, curvas/, volumen/   paneles y capas de cada paso
 ```
 
 Regla: `ui/` puede usar `core/`, pero `core/` nunca importa nada de `ui/`.

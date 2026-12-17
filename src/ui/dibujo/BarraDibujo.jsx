@@ -21,7 +21,7 @@ export const GRUPOS = [
   },
   {
     id: 'editar', texto: 'Editar', herramientas: [
-      { id: 'mover', texto: 'Desplazar', icono: 'mover' },
+      { id: 'mover', texto: 'Mover', icono: 'mover' },
       { id: 'copiar', texto: 'Copiar', icono: 'copiar' },
       { id: 'recortar', texto: 'Recortar', icono: 'recortar' },
       { id: 'equidistancia', texto: 'Equidist.', icono: 'equidistancia' },

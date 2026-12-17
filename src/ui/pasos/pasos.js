@@ -24,11 +24,11 @@ export const PASOS = [
   },
   {
     id: 'dibujo', nombre: 'Dibujo', corto: 'Dibujo', icono: 'polilinea', listo: true,
-    explicacion: 'Dibuja líneas, polilíneas y círculos sobre el levantamiento, con imán a los puntos.',
+    explicacion: 'Dibuja, edita y anota (textos y cotas) sobre el levantamiento, con imán a los puntos.',
   },
   {
-    id: 'planos', nombre: 'Planos', corto: 'Planos', icono: 'plano', listo: false,
-    explicacion: 'Armará planos para imprimir o guardar en PDF.',
+    id: 'planos', nombre: 'Planos', corto: 'Planos', icono: 'plano', listo: true,
+    explicacion: 'Arma el plano para imprimir: papel, escala, rótulo, norte y cuadrícula. Se descarga en PDF.',
   },
 ];
 

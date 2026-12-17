@@ -97,8 +97,10 @@ export default function VisorPuntos({
     // ubicados en la posición 3D de cada punto.
     const rendererEtiquetas = new CSS2DRenderer();
     rendererEtiquetas.setSize(ancho, alto);
+    // zIndex 0 = las etiquetas quedan "encerradas" en su capa y no se
+    // asoman por encima de los paneles flotantes ni de la vista del plano.
     Object.assign(rendererEtiquetas.domElement.style, {
-      position: 'absolute', top: '0', left: '0', pointerEvents: 'none',
+      position: 'absolute', top: '0', left: '0', pointerEvents: 'none', zIndex: '0',
     });
     contenedor.appendChild(rendererEtiquetas.domElement);
 
