@@ -66,6 +66,9 @@ export function textoAProyecto(texto) {
   // Opciones de la superficie (proyectos viejos no las tienen).
   const superficie = {};
   if (datos.superficie && Number(datos.superficie.ladoMaximo) > 0) superficie.ladoMaximo = Number(datos.superficie.ladoMaximo);
+  // Capas del dibujo que son líneas de quiebre del TIN.
+  const capasQuiebre = datos.superficie?.capasQuiebre;
+  if (Array.isArray(capasQuiebre)) superficie.capasQuiebre = capasQuiebre.filter((c) => typeof c === 'string');
 
   // Opciones de las curvas de nivel.
   const curvas = {};

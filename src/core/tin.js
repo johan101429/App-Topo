@@ -9,24 +9,36 @@
 // Como todo lo de core/, no sabe nada de React ni de Three.js.
 // ─────────────────────────────────────────────────────────────
 import Delaunator from 'delaunator';
+import Constrainautor from '@kninnug/constrainautor';
+import { prepararQuiebres } from './quiebres.js';
 
 /**
  * Crea la superficie TIN.
  *
  * @param {Array<{p,n,e,z,d}>} puntos  puntos leídos por core/puntos.js
- * @param {{ladoMaximo?: number}} opciones
+ * @param {{ladoMaximo?: number, quiebres?: Array<Array<{x,y,z?}>>}} opciones
  *   ladoMaximo: se descartan los triángulos con algún lado mayor a esto
  *   (en metros). Sirve para quitar los triángulos largos del borde que
  *   salen por fuera del terreno real. 0 o vacío = no se descarta ninguno.
+ *   quiebres: líneas de quiebre (ver core/quiebres.js). Cada línea es una
+ *   lista de vértices {x = Este, y = Norte, z? = Cota}. Ningún triángulo
+ *   las atraviesa (Delaunay "restringido").
  *
  * @returns {{
  *   puntos: Array<{p,n,e,z,d}>,   puntos usados (sin duplicados)
  *   triangulos: Uint32Array,      índices de a tres sobre `puntos`
  *   duplicados: Array<{p, igualA}>, puntos que se ignoraron por repetir E,N
  *   descartados: number,          triángulos quitados por el lado máximo
+ *   quiebres: null | {            resumen de las líneas de quiebre:
+ *     lineas, tramos,             líneas recibidas y tramos aplicados
+ *     nuevos,                     puntos agregados (vértices sueltos y cruces)
+ *     omitidos,                   tramos sin cota posible (fuera del terreno)
+ *     fallidos,                   tramos que no se pudieron forzar
+ *     aristas: Array<[i, j]>,     lados del TIN que son de quiebre
+ *   }
  * }}
  */
-export function crearTIN(puntos, { ladoMaximo = 0 } = {}) {
+export function crearTIN(puntos, { ladoMaximo = 0, quiebres = [] } = {}) {
   // 1) Quitar puntos duplicados (mismo Este y Norte, al milímetro).
   //    Dos puntos en el mismo sitio con distinta cota darían triángulos
   //    "verticales" (degenerados). Se usa el primero y se avisa del resto.
@@ -45,7 +57,24 @@ export function crearTIN(puntos, { ladoMaximo = 0 } = {}) {
   }
 
   if (unicos.length < 3) {
-    return { puntos: unicos, triangulos: new Uint32Array(0), duplicados, descartados: 0 };
+    return { puntos: unicos, triangulos: new Uint32Array(0), duplicados, descartados: 0, quiebres: null };
+  }
+
+  // 1b) Líneas de quiebre: sus vértices sueltos y los cruces entre ellas
+  //     se vuelven puntos nuevos de la superficie. La cota de un vértice
+  //     sin cota propia se lee del terreno SIN quiebres.
+  let tramos = [];
+  let infoQuiebres = null;
+  if (quiebres.length > 0) {
+    let base = null; // TIN sin quiebres, solo si hace falta
+    const cotaEn = (e, n) => {
+      base ??= crearTIN(unicos);
+      return cotaEnTIN(base, e, n);
+    };
+    const prep = prepararQuiebres(unicos, quiebres, cotaEn);
+    unicos.splice(0, unicos.length, ...prep.puntos);
+    tramos = prep.tramos;
+    infoQuiebres = { lineas: quiebres.length, tramos: 0, nuevos: prep.nuevos, omitidos: prep.omitidos, fallidos: 0, aristas: [] };
   }
 
   // 2) Triangular con delaunator. Restamos un origen local (el primer
@@ -56,6 +85,22 @@ export function crearTIN(puntos, { ladoMaximo = 0 } = {}) {
   const d = Delaunator.from(unicos, (p) => p.e - e0, (p) => p.n - n0);
   // d.triangles = [a,b,c, a,b,c, ...] → índices en `unicos`.
   // Si todos los puntos están en línea recta, sale vacío.
+
+  // 2b) Forzar las líneas de quiebre: constrainautor "voltea" los lados
+  //     de los triángulos hasta que cada tramo de quiebre sea un lado.
+  //     Cambia d.triangles en el mismo sitio.
+  if (infoQuiebres && tramos.length > 0 && d.triangles.length > 0) {
+    const con = new Constrainautor(d);
+    for (const [i, j] of tramos) {
+      try {
+        con.constrainOne(i, j);
+        infoQuiebres.aristas.push([i, j]);
+      } catch {
+        infoQuiebres.fallidos += 1; // caso raro (geometría muy pegada); se sigue con los demás
+      }
+    }
+    infoQuiebres.tramos = infoQuiebres.aristas.length;
+  }
 
   // 3) Filtro de lado máximo.
   const max2 = ladoMaximo > 0 ? ladoMaximo * ladoMaximo : Infinity;
@@ -71,7 +116,7 @@ export function crearTIN(puntos, { ladoMaximo = 0 } = {}) {
     quedan.push(a, b, c);
   }
 
-  return { puntos: unicos, triangulos: Uint32Array.from(quedan), duplicados, descartados };
+  return { puntos: unicos, triangulos: Uint32Array.from(quedan), duplicados, descartados, quiebres: infoQuiebres };
 }
 
 /** Número de triángulos de un TIN. */

@@ -13,8 +13,11 @@ const fmt = (x, dec = 2) => x.toLocaleString('es-CO', { maximumFractionDigits: d
  *   opciones     { ladoMaximo, mostrar, malla }
  *   alCambiar    recibe las opciones nuevas
  *   irAPuntos    lleva al paso Puntos
+ *   capasConLineas  Map capa → cuántas líneas/polilíneas tiene (para quiebres)
+ *   capas        capas del dibujo (para mostrar su color)
+ *   irADibujo    lleva al paso Dibujo
  */
-export default function PanelSuperficie({ tin, opciones, alCambiar, irAPuntos }) {
+export default function PanelSuperficie({ tin, opciones, alCambiar, irAPuntos, capasConLineas = new Map(), capas = [], irADibujo }) {
   const cambiar = (campo, valor) => alCambiar({ ...opciones, [campo]: valor });
 
   if (!tin || numTriangulos(tin) === 0) {
@@ -33,11 +36,20 @@ export default function PanelSuperficie({ tin, opciones, alCambiar, irAPuntos })
   }
 
   const area = areaTIN(tin);
+  const q = tin.quiebres;
+  const deQuiebre = q?.nuevos ?? 0;
+  const elegidas = opciones.capasQuiebre ?? [];
+  const alternarCapa = (nombre, si) =>
+    cambiar('capasQuiebre', si ? [...elegidas, nombre] : elegidas.filter((c) => c !== nombre));
+  const colorDe = (nombre) => capas.find((c) => c.nombre === nombre)?.color ?? '#ffffff';
   return (
     <>
       <div className="resumen">
         <p>Triángulos: <strong>{fmt(numTriangulos(tin), 0)}</strong></p>
-        <p>Puntos usados: <strong>{fmt(tin.puntos.length, 0)}</strong></p>
+        <p>
+          Puntos usados: <strong>{fmt(tin.puntos.length - deQuiebre, 0)}</strong>
+          {deQuiebre > 0 && <> + {fmt(deQuiebre, 0)} de líneas de quiebre</>}
+        </p>
         <p>Área en planta: <strong>{fmt(area)} m²</strong> ({fmt(area / 10000, 4)} ha)</p>
       </div>
 
@@ -64,6 +76,38 @@ export default function PanelSuperficie({ tin, opciones, alCambiar, irAPuntos })
         (por ejemplo en un lote en forma de L). Vacío = sin límite.
         {tin.descartados > 0 && <> Se quitaron <strong>{fmt(tin.descartados, 0)}</strong> triángulos.</>}
       </p>
+
+      <h3 className="subtitulo">Líneas de quiebre</h3>
+      <p className="ayuda">
+        Bordes de vía, cunetas, coronas y pies de talud: ningún triángulo cruza
+        estas líneas, así la superficie no "redondea" el quiebre. Dibújalas con
+        línea o polilínea pegada a los puntos (imán) en una capa, por ejemplo
+        QUIEBRES, o tráelas de un DXF, y marca aquí esa capa.
+      </p>
+      {capasConLineas.size === 0 ? (
+        irADibujo && <button type="button" onClick={irADibujo}>Ir a Dibujo</button>
+      ) : (
+        [...capasConLineas].map(([nombre, cuantas]) => (
+          <label className="opcion" key={nombre}>
+            <input type="checkbox" checked={elegidas.includes(nombre)}
+              onChange={(e) => alternarCapa(nombre, e.target.checked)} />
+            <span className="muestra-color" style={{ background: colorDe(nombre) }} />
+            Capa {nombre} ({fmt(cuantas, 0)} {cuantas === 1 ? 'línea' : 'líneas'})
+          </label>
+        ))
+      )}
+      {q && (
+        <p className="ayuda">
+          Se aplicaron <strong>{fmt(q.tramos, 0)}</strong> tramos de {fmt(q.lineas, 0)} {q.lineas === 1 ? 'línea' : 'líneas'}.
+          {q.nuevos > 0 && <> Se agregaron {fmt(q.nuevos, 0)} puntos (vértices sueltos y cruces; su cota sale de la línea o del terreno).</>}
+        </p>
+      )}
+      {q && (q.omitidos > 0 || q.fallidos > 0) && (
+        <div className="errores">
+          {q.omitidos > 0 && <p>{fmt(q.omitidos, 0)} tramo(s) no se usaron: tienen vértices fuera del terreno y sin cota.</p>}
+          {q.fallidos > 0 && <p>{fmt(q.fallidos, 0)} tramo(s) no se pudieron aplicar (puntos demasiado pegados a la línea).</p>}
+        </div>
+      )}
 
       {tin.duplicados.length > 0 && (
         <div className="errores">

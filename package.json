@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@kninnug/constrainautor": "^4.1.0",
     "delaunator": "^5.1.0",
     "dxf-parser": "^1.1.2",
     "fflate": "^0.8.4",
