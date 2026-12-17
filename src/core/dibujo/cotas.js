@@ -4,12 +4,12 @@
 //
 // Regla:
 //  1. Si el vértice se pegó a un punto topográfico, ya trae su cota (v.z).
-//  2. Si no, se ESTIMA la cota del terreno en ese lugar con los puntos
-//     topográficos más cercanos (promedio ponderado por distancia, "IDW").
-//
-// Cuando exista la superficie TIN (Hito 2), la estimación del paso 2
-// se cambiará por la cota exacta sobre el TIN.
+//  2. Si no, y hay superficie TIN (Hito 2), se usa la cota EXACTA del
+//     terreno sobre el TIN en ese lugar.
+//  3. Si no hay TIN o el vértice cae por fuera de él, se ESTIMA con los
+//     puntos topográficos más cercanos (promedio ponderado por distancia, "IDW").
 // ─────────────────────────────────────────────────────────────
+import { cotaEnTIN } from '../tin.js';
 
 const VECINOS = 4; // cuántos puntos cercanos se usan para estimar
 
@@ -45,8 +45,19 @@ export function cotaTerreno(p, puntos) {
   return suma / pesos;
 }
 
-/** Cota de un vértice: la suya si la tiene, o la estimada del terreno. */
-export function cotaDeVertice(v, puntos, porDefecto = 0) {
+/**
+ * Cota de un vértice: la suya si la tiene; si no, la del TIN; si no,
+ * la estimada con los puntos cercanos.
+ * @param {{x,y,z?}} v
+ * @param {Array} puntos  puntos topográficos
+ * @param {number} porDefecto  si no hay nada con qué calcular
+ * @param {object|null} tin  superficie de core/tin.js (opcional)
+ */
+export function cotaDeVertice(v, puntos, porDefecto = 0, tin = null) {
   if (typeof v.z === 'number') return v.z;
+  if (tin) {
+    const z = cotaEnTIN(tin, v.x, v.y);
+    if (z != null) return z;
+  }
   return cotaTerreno(v, puntos) ?? porDefecto;
 }

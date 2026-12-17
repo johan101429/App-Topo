@@ -48,6 +48,7 @@ describe('proyecto', () => {
       entidades: [{ id: 'a', tipo: 'linea', capa: 'VIA', a: { x: 0, y: 0, z: 3 }, b: { x: 1, y: 1 } }],
       capas: [{ nombre: '0', color: '#ffffff', visible: true }, { nombre: 'VIA', color: '#ff0000', visible: false }],
       capaActual: 'VIA',
+      superficie: { ladoMaximo: 30 },
     };
     const { proyecto } = textoAProyecto(proyectoATexto(datos));
     expect(proyecto).toEqual(datos);

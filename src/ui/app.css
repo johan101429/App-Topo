@@ -237,3 +237,10 @@ button:disabled { opacity: 0.45; cursor: default; }
   .panel.plegado { padding-top: 4px; padding-bottom: 4px; }
   .panel.plegado .panel-contenido { display: none; }
 }
+
+/* ── Campos numéricos de los pasos (superficie, curvas, corte) ── */
+.campo { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; }
+.campo input, .campo select {
+  min-height: 44px; padding: 0 10px; font-size: 16px; /* 16px evita el zoom automático en iPhone */
+  border: 1px solid var(--borde); border-radius: 8px; font-weight: normal; background: #fff;
+}

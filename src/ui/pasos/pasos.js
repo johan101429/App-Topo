@@ -11,8 +11,8 @@ export const PASOS = [
     explicacion: 'Abre el archivo de puntos del levantamiento (P, N, E, Z, D) y revísalos en 2D o 3D.',
   },
   {
-    id: 'superficie', nombre: 'Superficie', corto: 'Superficie', icono: 'superficie', listo: false,
-    explicacion: 'Unirá los puntos en triángulos (TIN) para formar el terreno.',
+    id: 'superficie', nombre: 'Superficie', corto: 'Superficie', icono: 'superficie', listo: true,
+    explicacion: 'Une los puntos en triángulos (TIN) para formar el terreno. Las líneas del dibujo en 3D se apoyan sobre él.',
   },
   {
     id: 'curvas', nombre: 'Curvas de nivel', corto: 'Curvas', icono: 'curvas', listo: false,

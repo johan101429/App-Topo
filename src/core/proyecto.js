@@ -1,7 +1,8 @@
 // ─────────────────────────────────────────────────────────────
 // core/proyecto.js
 // Guardar y abrir un proyecto completo en UN archivo de texto (JSON):
-// puntos del levantamiento + dibujo (entidades) + capas.
+// puntos del levantamiento + dibujo (entidades) + capas + opciones de
+// la superficie (el TIN no se guarda: se vuelve a calcular al abrir).
 //
 // El archivo lleva un "formato" y una "version" para que, si en el
 // futuro cambia la estructura, la app sepa leer los archivos viejos.
@@ -14,9 +15,9 @@ export const EXTENSION = '.apptopo.json';
 
 /**
  * Convierte el proyecto en texto para guardarlo.
- * @param {{nombre, puntos, entidades, capas, capaActual}} p
+ * @param {{nombre, puntos, entidades, capas, capaActual, superficie}} p
  */
-export function proyectoATexto({ nombre = '', puntos = [], entidades = [], capas = capasIniciales(), capaActual = CAPA_0 }) {
+export function proyectoATexto({ nombre = '', puntos = [], entidades = [], capas = capasIniciales(), capaActual = CAPA_0, superficie = {} }) {
   return JSON.stringify({
     formato: FORMATO,
     version: VERSION,
@@ -26,6 +27,7 @@ export function proyectoATexto({ nombre = '', puntos = [], entidades = [], capas
     capas,
     capaActual,
     entidades,
+    superficie,
   });
 }
 
@@ -55,7 +57,11 @@ export function textoAProyecto(texto) {
   }
   const capaActual = capas.some((c) => c.nombre === datos.capaActual) ? datos.capaActual : CAPA_0;
 
-  return { proyecto: { nombre: datos.nombre ?? '', puntos, entidades, capas, capaActual } };
+  // Opciones de la superficie (proyectos viejos no las tienen).
+  const superficie = {};
+  if (datos.superficie && Number(datos.superficie.ladoMaximo) > 0) superficie.ladoMaximo = Number(datos.superficie.ladoMaximo);
+
+  return { proyecto: { nombre: datos.nombre ?? '', puntos, entidades, capas, capaActual, superficie } };
 }
 
 /** Nombre sugerido para el archivo, a partir del nombre del levantamiento. */

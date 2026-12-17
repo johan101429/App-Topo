@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "delaunator": "^5.1.0",
     "dxf-parser": "^1.1.2",
     "fflate": "^0.8.4",
     "react": "^19.3.1",

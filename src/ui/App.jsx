@@ -5,8 +5,9 @@
 // a la izquierda el panel del paso elegido y a la derecha el visor.
 // En celular: visor arriba, panel debajo y pasos como barra inferior.
 // ─────────────────────────────────────────────────────────────
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { leerPNEZD, limites } from '../core/puntos.js';
+import { crearTIN, numTriangulos } from '../core/tin.js';
 import VisorPuntos from './VisorPuntos.jsx';
 import { useDibujo } from './dibujo/useDibujo.js';
 import BarraDibujo from './dibujo/BarraDibujo.jsx';
@@ -20,9 +21,14 @@ import BarraPasos from './pasos/BarraPasos.jsx';
 import PasoProximamente from './pasos/PasoProximamente.jsx';
 import MenuArchivo from './MenuArchivo.jsx';
 import Icono from './Icono.jsx';
+import CapaSuperficie from './superficie/CapaSuperficie.jsx';
+import PanelSuperficie from './superficie/PanelSuperficie.jsx';
 import './app.css';
 // "?raw" le pide a Vite el archivo como texto, para el botón de ejemplo.
 import csvEjemplo from '../../ejemplos/levantamiento-ejemplo.csv?raw';
+
+// Opciones iniciales de la superficie: sin lado máximo, visible y con bordes.
+const OPCIONES_SUPERFICIE = { ladoMaximo: 0, mostrar: true, malla: true };
 
 const fmt = (x) => x.toLocaleString('es-CO', { maximumFractionDigits: 3 });
 
@@ -41,10 +47,20 @@ export default function App() {
   const [plegado, setPlegado] = useState(false);
   const [toqueY, setToqueY] = useState(null); // dónde empezó el dedo al deslizar el panel
 
+  // ── Superficie TIN (Hito 2) ──
+  // Se recalcula sola cada vez que cambian los puntos o el lado máximo.
+  // useMemo guarda el resultado para no triangular de nuevo en cada pantallazo.
+  const [optSuperficie, setOptSuperficie] = useState(OPCIONES_SUPERFICIE);
+  const tin = useMemo(
+    () => (puntos.length > 0 ? crearTIN(puntos, { ladoMaximo: optSuperficie.ladoMaximo }) : null),
+    [puntos, optSuperficie.ladoMaximo],
+  );
+
   // Todo lo que forma el proyecto, convertido a texto (core/proyecto.js).
   const textoProyecto = () => proyectoATexto({
     nombre: nombreArchivo, puntos,
     entidades: dibujo.entidades, capas: dibujo.capas, capaActual: dibujo.capaActual,
+    superficie: { ladoMaximo: optSuperficie.ladoMaximo },
   });
 
   // Pone en pantalla un proyecto leído (de un archivo o del autoguardado).
@@ -53,6 +69,7 @@ export default function App() {
     setPuntos(p.puntos);
     setErrores([]);
     setSeleccionado(null);
+    setOptSuperficie({ ...OPCIONES_SUPERFICIE, ...p.superficie });
     dibujo.cargar(p);
   }
 
@@ -86,7 +103,7 @@ export default function App() {
       setHayRecuperable(false); // ya se está trabajando en otro proyecto
     }, 500);
     return () => clearTimeout(t);
-  }, [puntos, nombreArchivo, dibujo.entidades, dibujo.capas, dibujo.capaActual]);
+  }, [puntos, nombreArchivo, dibujo.entidades, dibujo.capas, dibujo.capaActual, optSuperficie.ladoMaximo]);
 
   async function guardarProyecto() {
     const error = await guardarArchivo(nombreDeProyecto(nombreArchivo), textoProyecto());
@@ -182,6 +199,7 @@ export default function App() {
   // Pasos con trabajo hecho (se marcan con ✓ en la barra).
   const hechos = [];
   if (puntos.length) hechos.push('puntos');
+  if (tin && numTriangulos(tin) > 0) hechos.push('superficie');
   if (dibujo.entidades.length) hechos.push('dibujo');
 
   return (
@@ -280,6 +298,13 @@ export default function App() {
             </>
           )}
 
+          {pasoId === 'superficie' && (
+            <PanelSuperficie
+              tin={tin} opciones={optSuperficie} alCambiar={setOptSuperficie}
+              irAPuntos={() => elegirPaso('puntos')}
+            />
+          )}
+
           {pasoId === 'dibujo' && (
             <>
               <p className="ayuda">Elige una herramienta en la barra sobre el plano.</p>
@@ -317,14 +342,19 @@ export default function App() {
             alMoverPuntero={dibujo.alMoverPuntero}
             alCrearEscena={(ctx) => { setEscenaCtx(ctx); return () => setEscenaCtx(null); }}
           />
+          <CapaSuperficie
+            ctx={escenaCtx} tin={tin}
+            visible={optSuperficie.mostrar} malla={optSuperficie.malla}
+          />
           <CapaDibujo
             ctx={escenaCtx}
             entidades={dibujo.visibles}
             capas={dibujo.capas}
             previa={dibujo.previa}
             referencia={dibujo.referencia}
-            // En 3D el dibujo va a la cota de cada vértice o a la del terreno.
+            // En 3D el dibujo va a la cota de cada vértice o a la del terreno (TIN).
             puntos={puntos}
+            tin={tin}
           />
           {/* Las herramientas de dibujo solo aparecen en el paso "Dibujo". */}
           {pasoId === 'dibujo' && <BarraDibujo dibujo={dibujo} alElegirHerramienta={elegirHerramienta} />}
