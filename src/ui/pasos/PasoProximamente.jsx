@@ -7,7 +7,7 @@ export default function PasoProximamente({ paso }) {
     <div className="proximamente">
       <span className="etiqueta-pronto">Próximamente</span>
       <p>{paso.explicacion}</p>
-      <p className="ayuda">Este paso está en la hoja de ruta. Mientras tanto puedes seguir con Puntos y Dibujo.</p>
+      <p className="ayuda">Este paso está en la hoja de ruta. Mientras tanto puedes usar los demás pasos.</p>
     </div>
   );
 }
