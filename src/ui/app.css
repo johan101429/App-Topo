@@ -139,6 +139,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 .herramientas-flotantes button[aria-pressed='true'] { background: var(--acento-suave); border-color: #b9cdf4; color: var(--acento); }
 .herramientas-flotantes .separador { height: 1px; background: var(--borde); margin: 4px 2px; }
+/* Pestañas Dibujar / Editar / Anotar: cambian las herramientas que se ven. */
+.grupos-herramientas { display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--borde); }
+.herramientas-flotantes .grupos-herramientas button { min-height: 30px; font-size: 12px; font-weight: 600; color: var(--tenue); }
+.herramientas-flotantes .grupos-herramientas button[aria-selected='true'] { background: var(--tinta); color: #fff; }
 .dibujo-capa {
   right: 12px; top: 12px; display: inline-flex; align-items: center; gap: 6px; min-height: 46px; padding: 0 8px;
   background: #fff; border-radius: 10px; box-shadow: var(--sombra);
@@ -212,8 +216,12 @@ button:disabled { opacity: 0.45; cursor: default; }
   .herramientas-flotantes { left: 8px; right: 8px; top: auto; bottom: 8px; flex-direction: row; justify-content: space-between; padding: 4px; }
   .herramientas-flotantes button { width: auto; flex: 1; min-height: 50px; }
   .herramientas-flotantes .separador { width: 1px; height: auto; margin: 4px 2px; }
-  .dibujo-capa { top: auto; bottom: 74px; right: 8px; }
-  .dibujo-refs { left: 8px; top: auto; bottom: 74px; }
+  .herramientas-flotantes { flex-wrap: wrap; }
+  .grupos-herramientas { flex-direction: row; flex-basis: 100%; margin-bottom: 2px; padding-bottom: 2px; }
+  .herramientas-flotantes .grupos-herramientas button { flex: 1; min-height: 32px; }
+  .herramientas-flotantes button { min-width: 0; }
+  .dibujo-capa { top: auto; bottom: 112px; right: 8px; }
+  .dibujo-refs { left: 8px; top: auto; bottom: 112px; }
   .dibujo-comando { top: 8px; bottom: auto; left: 8px; right: 8px; width: auto; transform: none; padding: 8px; font-size: 13px; }
   .aviso { max-width: calc(100% - 140px); font-size: 13px; }
 }

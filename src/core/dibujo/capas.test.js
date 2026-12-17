@@ -51,6 +51,8 @@ describe('proyecto', () => {
       superficie: { ladoMaximo: 30 },
       curvas: { intervalo: 0.5, cadaMayor: 4 },
       volumen: { cotaDiseno: 2600.5 },
+      alturaTexto: 1.5,
+      plano: { escala: 500 },
     };
     const { proyecto } = textoAProyecto(proyectoATexto(datos));
     expect(proyecto).toEqual(datos);

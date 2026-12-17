@@ -10,25 +10,54 @@ import { useEffect, useRef, useState } from 'react';
 import Icono from '../Icono.jsx';
 import { TIPOS_REFERENCIA, NOMBRES_REFERENCIA } from '../../core/dibujo/referencias.js';
 
-const HERRAMIENTAS = [
-  { id: 'linea', texto: 'Línea', icono: 'linea' },
-  { id: 'polilinea', texto: 'Polilínea', icono: 'polilinea' },
-  { id: 'circulo', texto: 'Círculo', icono: 'circulo' },
+// Las herramientas van en tres grupos para que quepan en el celular.
+export const GRUPOS = [
+  {
+    id: 'dibujar', texto: 'Dibujar', herramientas: [
+      { id: 'linea', texto: 'Línea', icono: 'linea' },
+      { id: 'polilinea', texto: 'Polilínea', icono: 'polilinea' },
+      { id: 'circulo', texto: 'Círculo', icono: 'circulo' },
+    ],
+  },
+  {
+    id: 'editar', texto: 'Editar', herramientas: [
+      { id: 'mover', texto: 'Desplazar', icono: 'mover' },
+      { id: 'copiar', texto: 'Copiar', icono: 'copiar' },
+      { id: 'recortar', texto: 'Recortar', icono: 'recortar' },
+      { id: 'equidistancia', texto: 'Equidist.', icono: 'equidistancia' },
+      { id: 'borrar', texto: 'Borrar', icono: 'borrar' },
+    ],
+  },
+  {
+    id: 'anotar', texto: 'Anotar', herramientas: [
+      { id: 'texto', texto: 'Texto', icono: 'texto' },
+      { id: 'cota', texto: 'Cota', icono: 'cota' },
+    ],
+  },
 ];
+
+// Comandos que dibujan con varios puntos (tienen "Terminar" y "Cerrar").
+const CON_CERRAR = ['linea', 'polilinea'];
 
 const fmt = (x) => x.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function BarraDibujo({ dibujo, alElegirHerramienta }) {
   const [texto, setTexto] = useState('');
   const [verRefs, setVerRefs] = useState(false);
+  const [grupoId, setGrupoId] = useState('dibujar');
+  const grupo = GRUPOS.find((g) => g.id === grupoId);
   const entradaRef = useRef(null);
   const { comando, referencia, cursor } = dibujo;
 
   // En computador ponemos el foco en la caja de texto al elegir herramienta,
   // para poder escribir coordenadas directo. En celular no (abriría el teclado).
+  // Al escribir un TEXTO sí se abre el teclado (hace falta para escribirlo).
   useEffect(() => {
     if (comando && window.matchMedia('(pointer: fine)').matches) entradaRef.current?.focus();
   }, [comando]);
+  useEffect(() => {
+    if (dibujo.pideTextoLibre) entradaRef.current?.focus();
+  }, [dibujo.pideTextoLibre]);
 
   function enviarTexto(ev) {
     ev.preventDefault();
@@ -48,7 +77,17 @@ export default function BarraDibujo({ dibujo, alElegirHerramienta }) {
   return (
     <div className="dibujo">
       <div className="herramientas-flotantes" role="toolbar" aria-label="Herramientas de dibujo">
-        {HERRAMIENTAS.map((h) => (
+        <div className="grupos-herramientas" role="tablist" aria-label="Tipo de herramienta">
+          {GRUPOS.map((g) => (
+            <button
+              key={g.id} type="button" role="tab" aria-selected={g.id === grupoId}
+              onClick={() => setGrupoId(g.id)}
+            >
+              {g.texto}
+            </button>
+          ))}
+        </div>
+        {grupo.herramientas.map((h) => (
           <button key={h.id} type="button" aria-pressed={comando === h.id} onClick={() => alElegirHerramienta(h.id)}>
             <Icono nombre={h.icono} /><span>{h.texto}</span>
           </button>
@@ -112,18 +151,28 @@ export default function BarraDibujo({ dibujo, alElegirHerramienta }) {
               value={texto}
               onChange={(e) => setTexto(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Escape') dibujo.cancelar(); }}
-              placeholder="E,N   @dx,dy   @dist<áng"
+              placeholder={dibujo.ayudaEntrada ?? 'E,N   @dx,dy   @dist<áng'}
               autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck="false"
               aria-label="Coordenada o valor"
             />
-            <button type="button" onClick={() => insertar('@')}>@</button>
-            <button type="button" onClick={() => insertar('<')}>&lt;</button>
+            {!dibujo.pideTextoLibre && (
+              <>
+                <button type="button" onClick={() => insertar('@')}>@</button>
+                <button type="button" onClick={() => insertar('<')}>&lt;</button>
+              </>
+            )}
             <button type="submit" className="principal">OK</button>
           </form>
 
           <div className="dibujo-acciones">
-            {comando !== 'circulo' && <button type="button" className="principal" onClick={dibujo.terminar}>Terminar</button>}
-            {comando !== 'circulo' && (
+            {dibujo.fase === 'seleccionar' && (
+              <>
+                <button type="button" className="principal" onClick={dibujo.terminar}>Listo</button>
+                <button type="button" onClick={() => dibujo.escribir('T')}>Todos</button>
+              </>
+            )}
+            {CON_CERRAR.includes(comando) && <button type="button" className="principal" onClick={dibujo.terminar}>Terminar</button>}
+            {CON_CERRAR.includes(comando) && (
               <button type="button" onClick={() => dibujo.escribir('C')} disabled={dibujo.numPuntos < 3}>
                 Cerrar
               </button>

@@ -117,7 +117,7 @@ export default function App() {
   // Todo lo que forma el proyecto, convertido a texto (core/proyecto.js).
   const textoProyecto = () => proyectoATexto({
     nombre: nombreArchivo, puntos,
-    entidades: dibujo.entidades, capas: dibujo.capas, capaActual: dibujo.capaActual,
+    entidades: dibujo.entidades, capas: dibujo.capas, capaActual: dibujo.capaActual, alturaTexto: dibujo.alturaTexto,
     superficie: { ladoMaximo: optSuperficie.ladoMaximo },
     curvas: { intervalo: optCurvas.intervalo, cadaMayor: optCurvas.cadaMayor },
     volumen: {
@@ -174,7 +174,7 @@ export default function App() {
       setHayRecuperable(false); // ya se está trabajando en otro proyecto
     }, 500);
     return () => clearTimeout(t);
-  }, [puntos, nombreArchivo, dibujo.entidades, dibujo.capas, dibujo.capaActual, optSuperficie.ladoMaximo, optCurvas.intervalo, optCurvas.cadaMayor, cotaDiseno, optVolumen.area, soloArea]);
+  }, [puntos, nombreArchivo, dibujo.entidades, dibujo.capas, dibujo.capaActual, dibujo.alturaTexto, optSuperficie.ladoMaximo, optCurvas.intervalo, optCurvas.cadaMayor, cotaDiseno, optVolumen.area, soloArea]);
 
   async function guardarProyecto() {
     const error = await guardarArchivo(nombreDeProyecto(nombreArchivo), textoProyecto());
@@ -414,7 +414,15 @@ export default function App() {
 
           {pasoId === 'dibujo' && (
             <>
-              <p className="ayuda">Elige una herramienta en la barra sobre el plano.</p>
+              <p className="ayuda">Elige una herramienta en la barra sobre el plano: Dibujar, Editar (desplazar, copiar, recortar, equidistancia, borrar) o Anotar (textos y cotas).</p>
+              <label className="campo">
+                Altura de textos y cotas (m)
+                <input
+                  type="number" inputMode="decimal" min="0.01" step="0.1" value={dibujo.alturaTexto}
+                  onChange={(e) => { const v = Number(e.target.value); if (v > 0) dibujo.setAlturaTexto(v); }}
+                />
+              </label>
+              <p className="ayuda">En un plano a escala 1:500, 1 m de altura se imprime de 2 mm.</p>
               {dibujo.entidades.length > 0 && (
                 <p className="ayuda">Objetos dibujados: <strong>{dibujo.entidades.length}</strong></p>
               )}
@@ -476,6 +484,7 @@ export default function App() {
             capas={dibujo.capas}
             previa={dibujo.previa}
             referencia={dibujo.referencia}
+            resaltadas={dibujo.resaltadas}
             // En 3D el dibujo va a la cota de cada vértice o a la del terreno (TIN).
             puntos={puntos}
             tin={tin}
