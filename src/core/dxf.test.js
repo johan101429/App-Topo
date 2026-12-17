@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { exportarDXF, importarDXF, hexAColorACI, nombreCapaDXF } from './dxf.js';
-import { crearLinea, crearPolilinea, crearCirculo } from './dibujo/entidades.js';
+import { crearLinea, crearPolilinea, crearCirculo, crearArco, crearTexto, crearCota } from './dibujo/entidades.js';
 
 const proyecto = {
   puntos: [
@@ -79,12 +79,33 @@ describe('DXF', () => {
     expect(semi.length).toBeGreaterThan(4);
     // todos los vértices del semicírculo están a 5 m del centro (5,0)
     for (const v of semi) expect(Math.hypot(v.x - 5, v.y)).toBeCloseTo(5, 6);
-    const arco = r.entidades[1].vertices;
-    expect(arco[0].x).toBeCloseTo(5); expect(arco[arco.length - 1].y).toBeCloseTo(5);
+    const arco = r.entidades[1];
+    expect(arco.tipo).toBe('arco');
+    expect(arco.radio).toBe(5); expect(arco.inicio).toBeCloseTo(0); expect(arco.fin).toBeCloseTo(90);
   });
 
   it('error con un archivo que no es DXF', () => {
     const r = importarDXF('hola mundo');
     expect(r.error || r.entidades.length === 0).toBeTruthy();
+  });
+
+  it('exporta e importa arcos, textos y cotas', () => {
+    const entidades = [
+      crearArco({ x: 0, y: 0 }, 5, 0, 90, 'EJE'),
+      crearTexto({ x: 10, y: 10 }, 'Vía ñandú', 2, 30, 'TEXTOS'),
+      crearCota({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 5, y: 3 }, 1, 'COTAS'),
+    ];
+    const texto = exportarDXF({ puntos: [], entidades, capas: [] });
+    expect(texto).toContain('ARC');
+    expect(texto).toContain('\\U+00F1');
+    const r = importarDXF(texto);
+    const tipos = r.entidades.map((e) => e.tipo);
+    expect(tipos.filter((t) => t === 'arco')).toHaveLength(1);
+    const textos = r.entidades.filter((e) => e.tipo === 'texto');
+    expect(textos.map((t) => t.texto)).toEqual(['Vía ñandú', '10.00']);
+    expect(textos[0].angulo).toBeCloseTo(30);
+    expect(textos[1].alineacion).toBe('centro');
+    expect(textos[1].posicion.x).toBeCloseTo(5);
+    expect(tipos.filter((t) => t === 'linea')).toHaveLength(5); // la cota explotada
   });
 });

@@ -19,7 +19,7 @@ export const EXTENSION = '.apptopo.json';
  * Convierte el proyecto en texto para guardarlo.
  * @param {{nombre, puntos, entidades, capas, capaActual, superficie, curvas, volumen}} p
  */
-export function proyectoATexto({ nombre = '', puntos = [], entidades = [], capas = capasIniciales(), capaActual = CAPA_0, superficie = {}, curvas = {}, volumen = {} }) {
+export function proyectoATexto({ nombre = '', puntos = [], entidades = [], capas = capasIniciales(), capaActual = CAPA_0, alturaTexto = 1, superficie = {}, curvas = {}, volumen = {}, plano = {} }) {
   return JSON.stringify({
     formato: FORMATO,
     version: VERSION,
@@ -28,10 +28,12 @@ export function proyectoATexto({ nombre = '', puntos = [], entidades = [], capas
     puntos,
     capas,
     capaActual,
+    alturaTexto,
     entidades,
     superficie,
     curvas,
     volumen,
+    plano,
   });
 }
 
@@ -83,7 +85,12 @@ export function textoAProyecto(texto) {
     volumen.soloArea = datos.volumen.soloArea !== false;
   }
 
-  return { proyecto: { nombre: datos.nombre ?? '', puntos, entidades, capas, capaActual, superficie, curvas, volumen } };
+  // Altura de textos y cotas nuevos (proyectos viejos no la tienen).
+  const alturaTexto = Number(datos.alturaTexto) > 0 ? Number(datos.alturaTexto) : 1;
+  // Opciones del plano para imprimir (paso Planos): se guardan tal cual.
+  const plano = datos.plano && typeof datos.plano === 'object' ? datos.plano : {};
+
+  return { proyecto: { nombre: datos.nombre ?? '', puntos, entidades, capas, capaActual, alturaTexto, superficie, curvas, volumen, plano } };
 }
 
 /** Nombre sugerido para el archivo, a partir del nombre del levantamiento. */

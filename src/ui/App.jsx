@@ -35,6 +35,10 @@ import PanelVolumen, { leerCota } from './volumen/PanelVolumen.jsx';
 import CapaArea from './volumen/CapaArea.jsx';
 import BarraArea from './volumen/BarraArea.jsx';
 import { useArea } from './volumen/useArea.js';
+import VistaPlano from './planos/VistaPlano.jsx';
+import PanelPlanos from './planos/PanelPlanos.jsx';
+import { armarPlano, OPCIONES_PLANO } from '../core/plano.js';
+import { crearPDF } from '../core/pdf.js';
 import './app.css';
 // "?raw" le pide a Vite el archivo como texto, para el botón de ejemplo.
 import csvEjemplo from '../../ejemplos/levantamiento-ejemplo.csv?raw';
@@ -47,6 +51,8 @@ const OPCIONES_CURVAS = { intervalo: 1, cadaMayor: 5, mostrar: true, rotulos: tr
 // Corte y lleno: la cota de diseño se guarda como texto (lo que escribe el usuario).
 // donde: 'todo' (todo el terreno) o 'area' (solo dentro del polígono `area`).
 const OPCIONES_VOLUMEN = { cotaTexto: '', pintar: true, plano: true, donde: 'todo', area: null };
+// Alturas de texto "redondas" (m) para sugerir según el tamaño del terreno.
+const ALTURAS_TEXTO = [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10];
 const NOMBRE_TIPO = { polilinea: 'Polilínea cerrada', circulo: 'Círculo' };
 
 const fmt = (x) => x.toLocaleString('es-CO', { maximumFractionDigits: 3 });
@@ -127,16 +133,36 @@ export default function App() {
   // Marcar el área tocando el plano.
   const marcarArea = useArea(puntos, dibujo.entidades, (area) => setOptVolumen((o) => ({ ...o, donde: 'area', area })));
 
+  // ── Planos para imprimir (PDF) ──
+  const [optPlano, setOptPlano] = useState(OPCIONES_PLANO);
+  // Solo se arma mientras se está en el paso Planos (no hace falta antes).
+  const plano = useMemo(
+    () => (pasoId === 'planos'
+      ? armarPlano({ puntos, entidades: dibujo.visibles, capas: dibujo.capas, curvas, nombre: nombreArchivo }, optPlano)
+      : null),
+    [pasoId, puntos, dibujo.visibles, dibujo.capas, curvas, nombreArchivo, optPlano],
+  );
+
+  async function descargarPDF() {
+    if (!plano || plano.error) return;
+    const titulo = optPlano.titulo || nombreArchivo || 'plano';
+    const bytes = crearPDF([plano], { titulo });
+    const nombre = titulo.replace(/\.(csv|txt|json|dxf)$/i, '').replace(/[\\/:*?"<>|]/g, '_') + '.pdf';
+    const aviso = await guardarArchivo(nombre, bytes);
+    setAvisoArchivo(aviso ?? `PDF guardado: ${nombre}`);
+  }
+
   // Todo lo que forma el proyecto, convertido a texto (core/proyecto.js).
   const textoProyecto = () => proyectoATexto({
     nombre: nombreArchivo, puntos,
-    entidades: dibujo.entidades, capas: dibujo.capas, capaActual: dibujo.capaActual,
+    entidades: dibujo.entidades, capas: dibujo.capas, capaActual: dibujo.capaActual, alturaTexto: dibujo.alturaTexto,
     superficie: { ladoMaximo: optSuperficie.ladoMaximo, capasQuiebre: optSuperficie.capasQuiebre },
     curvas: { intervalo: optCurvas.intervalo, cadaMayor: optCurvas.cadaMayor },
     volumen: {
       ...(cotaDiseno != null ? { cotaDiseno } : {}),
       ...(optVolumen.area ? { area: optVolumen.area, soloArea } : {}),
     },
+    plano: optPlano,
   });
 
   // Pone en pantalla un proyecto leído (de un archivo o del autoguardado).
@@ -153,6 +179,7 @@ export default function App() {
       area: p.volumen?.area ?? null,
       donde: p.volumen?.area && p.volumen?.soloArea ? 'area' : 'todo',
     });
+    setOptPlano({ ...OPCIONES_PLANO, ...p.plano });
     marcarArea.cancelar();
     dibujo.cargar(p);
   }
@@ -187,7 +214,7 @@ export default function App() {
       setHayRecuperable(false); // ya se está trabajando en otro proyecto
     }, 500);
     return () => clearTimeout(t);
-  }, [puntos, nombreArchivo, dibujo.entidades, dibujo.capas, dibujo.capaActual, optSuperficie.ladoMaximo, optSuperficie.capasQuiebre, optCurvas.intervalo, optCurvas.cadaMayor, cotaDiseno, optVolumen.area, soloArea]);
+  }, [puntos, nombreArchivo, dibujo.entidades, dibujo.capas, dibujo.capaActual, dibujo.alturaTexto, optSuperficie.ladoMaximo, optSuperficie.capasQuiebre, optCurvas.intervalo, optCurvas.cadaMayor, cotaDiseno, optVolumen.area, soloArea, optPlano]);
 
   async function guardarProyecto() {
     const error = await guardarArchivo(nombreDeProyecto(nombreArchivo), textoProyecto());
@@ -267,6 +294,12 @@ export default function App() {
     setPuntos(resultado.puntos);
     setErrores(resultado.errores);
     setSeleccionado(null);
+    // Si todavía no hay dibujo, se sugiere una altura de texto acorde al tamaño del terreno.
+    const l = limites(resultado.puntos);
+    if (l && dibujo.entidades.length === 0) {
+      const tamano = Math.max(l.max.e - l.min.e, l.max.n - l.min.n);
+      dibujo.setAlturaTexto(ALTURAS_TEXTO.find((h) => h >= tamano / 80) ?? 10);
+    }
   }
 
   // Se ejecuta cuando el usuario elige un archivo.
@@ -429,12 +462,27 @@ export default function App() {
 
           {pasoId === 'dibujo' && (
             <>
-              <p className="ayuda">Elige una herramienta en la barra sobre el plano.</p>
+              <p className="ayuda">Elige una herramienta en la barra sobre el plano: Dibujar, Editar (desplazar, copiar, recortar, equidistancia, borrar) o Anotar (textos y cotas).</p>
+              <label className="campo">
+                Altura de textos y cotas (m)
+                <input
+                  type="number" inputMode="decimal" min="0.01" step="0.1" value={dibujo.alturaTexto}
+                  onChange={(e) => { const v = Number(e.target.value); if (v > 0) dibujo.setAlturaTexto(v); }}
+                />
+              </label>
+              <p className="ayuda">En un plano a escala 1:500, 1 m de altura se imprime de 2 mm.</p>
               {dibujo.entidades.length > 0 && (
                 <p className="ayuda">Objetos dibujados: <strong>{dibujo.entidades.length}</strong></p>
               )}
               <PanelCapas dibujo={dibujo} />
             </>
+          )}
+
+          {pasoId === 'planos' && (
+            <PanelPlanos
+              opciones={optPlano} alCambiar={setOptPlano} plano={plano}
+              hayCurvas={!!curvas?.length} alDescargar={descargarPDF}
+            />
           )}
 
           <div className="panel-nav">
@@ -491,10 +539,13 @@ export default function App() {
             capas={dibujo.capas}
             previa={dibujo.previa}
             referencia={dibujo.referencia}
+            resaltadas={dibujo.resaltadas}
             // En 3D el dibujo va a la cota de cada vértice o a la del terreno (TIN).
             puntos={puntos}
             tin={tin}
           />
+          {/* En el paso Planos se ve la hoja tal como sale en el PDF. */}
+          {pasoId === 'planos' && <VistaPlano plano={plano} />}
           {/* Las herramientas de dibujo solo aparecen en el paso "Dibujo". */}
           {pasoId === 'dibujo' && <BarraDibujo dibujo={dibujo} alElegirHerramienta={elegirHerramienta} />}
           <div className="selector-vista" role="group" aria-label="Tipo de vista">

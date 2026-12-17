@@ -17,7 +17,9 @@ const esperar = (ms) => new Promise((r) => setTimeout(() => r(null), ms));
 
 
 /**
- * Guarda un archivo de texto en el equipo.
+ * Guarda un archivo en el equipo.
+ * @param {string} nombre
+ * @param {string|Uint8Array} texto  contenido: texto (proyecto, DXF) o bytes (PDF)
  * @returns {Promise<string|null>} mensaje para el usuario (error o aviso), o null si salió bien
  */
 export async function guardarArchivo(nombre, texto) {
@@ -30,7 +32,7 @@ export async function guardarArchivo(nombre, texto) {
       if (e?.code === 'rejected_extension' || e?.code === 'extension_not_enabled') {
         // Esta página (dentro de claude.ai) no deja bajar ese tipo de archivo
         // (p. ej. .dxf): lo entregamos dentro de un .zip, que sí se permite.
-        const zip = zipSync({ [nombre]: strToU8(texto) });
+        const zip = zipSync({ [nombre]: typeof texto === 'string' ? strToU8(texto) : texto });
         try {
           await descargas.save({ filename: nombre + '.zip', data: zip });
           return `Guardado como ${nombre}.zip: descomprímelo para abrir el archivo`;
