@@ -64,7 +64,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 .panel-titulo small { color: var(--tenue); font-weight: 600; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
 .panel-titulo h1 { margin: 2px 0 4px; font-size: 22px; }
-.panel > button, .panel-nav button, .boton-archivo {
+.panel-contenido > button, .panel-nav button, .boton-archivo {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 44px; padding: 0 16px; font-size: 15px; box-sizing: border-box;
   border: 1px solid var(--borde); border-radius: 10px; background: #fff; color: var(--tinta); cursor: pointer;
@@ -220,3 +220,20 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 /* En el paso Dibujo la capa actual ocupa la esquina: la ficha del punto baja. */
 .visor:has(.dibujo) .ficha { top: 70px; }
+
+/* ── Panel plegable (solo celular) ──
+   La flecha del título baja o sube el panel; también se puede deslizar. */
+.panel-contenido { display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.panel-asa { display: none; }
+@media (max-width: 700px) {
+  .panel-titulo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; touch-action: none; }
+  .panel-titulo-texto { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+  .panel-titulo-texto h1 { margin: 0; }
+  .panel-asa {
+    display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex: none;
+    border: 1px solid var(--borde); border-radius: 22px; background: #fff; color: var(--tinta);
+  }
+  .panel-contenido { gap: 8px; }
+  .panel.plegado { padding-top: 4px; padding-bottom: 4px; }
+  .panel.plegado .panel-contenido { display: none; }
+}

@@ -19,6 +19,8 @@ const TRAZOS = {
   archivo: <path d="M3 7h6l2 2h10v10H3z" />,
   check: <path d="M5 12l5 5 9-10" />,
   flecha: <path d="M5 12h14M13 6l6 6-6 6" />,
+  subir: <path d="M6 15l6-6 6 6" />,
+  bajar: <path d="M6 9l6 6 6-6" />,
   atras: <path d="M19 12H5M11 6l-6 6 6 6" />,
 };
 

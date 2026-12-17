@@ -37,6 +37,9 @@ export default function App() {
   const dibujo = useDibujo(puntos);
   const [avisoArchivo, setAvisoArchivo] = useState(null); // mensaje al guardar/abrir
   const [pasoId, setPasoId] = useState('puntos'); // paso de trabajo que se está viendo
+  // En celular el panel del paso se puede bajar (plegar) para dar espacio al plano.
+  const [plegado, setPlegado] = useState(false);
+  const [toqueY, setToqueY] = useState(null); // dónde empezó el dedo al deslizar el panel
 
   // Todo lo que forma el proyecto, convertido a texto (core/proyecto.js).
   const textoProyecto = () => proyectoATexto({
@@ -136,6 +139,7 @@ export default function App() {
   function elegirHerramienta(comando) {
     setModo('2d');
     setSeleccionado(null);
+    setPlegado(true); // al dibujar, el panel se baja solo
     dibujo.iniciar(comando);
   }
 
@@ -197,12 +201,35 @@ export default function App() {
       <BarraPasos actual={pasoId} alElegir={elegirPaso} hechos={hechos} />
 
       <div className="cuerpo">
-        <aside className="panel">
-          <div className="panel-titulo">
-            <small>Paso {numPaso + 1} de {PASOS.length}</small>
-            <h1>{paso.nombre}</h1>
+        <aside className={plegado ? 'panel plegado' : 'panel'}>
+          {/* Título del paso. En celular sirve también de "asa": tocar la
+              flecha o deslizar el dedo hacia abajo/arriba baja o sube el panel. */}
+          <div
+            className="panel-titulo"
+            onTouchStart={(e) => setToqueY(e.touches[0].clientY)}
+            onTouchEnd={(e) => {
+              if (toqueY == null) return;
+              const dy = e.changedTouches[0].clientY - toqueY;
+              if (dy > 30) setPlegado(true); // deslizó hacia abajo
+              if (dy < -30) setPlegado(false); // deslizó hacia arriba
+              setToqueY(null);
+            }}
+          >
+            <div className="panel-titulo-texto">
+              <small>Paso {numPaso + 1} de {PASOS.length}</small>
+              <h1>{paso.nombre}</h1>
+            </div>
+            <button
+              type="button" className="panel-asa" aria-expanded={!plegado}
+              aria-label={plegado ? 'Mostrar panel' : 'Ocultar panel'}
+              onClick={() => setPlegado(!plegado)}
+            >
+              <Icono nombre={plegado ? 'subir' : 'bajar'} />
+            </button>
             {paso.listo && <p className="ayuda">{paso.explicacion}</p>}
           </div>
+
+          <div className="panel-contenido">
 
           {!paso.listo && <PasoProximamente paso={paso} />}
 
@@ -274,6 +301,7 @@ export default function App() {
                 {siguiente.nombre} <Icono nombre="flecha" tam={16} />
               </button>
             )}
+          </div>
           </div>
         </aside>
 
