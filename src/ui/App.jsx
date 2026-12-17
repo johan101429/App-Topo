@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { leerPNEZD, limites } from '../core/puntos.js';
 import { crearTIN, numTriangulos } from '../core/tin.js';
+import { quiebresDelDibujo, lineasPorCapa } from '../core/quiebres.js';
 import { curvasDeNivel, cuantasCurvas } from '../core/curvas.js';
 import { piezasCorteLleno, sumarPiezas, cotaDeEquilibrio } from '../core/volumen.js';
 import { areaPoligono, recortarTIN, areaDeEntidad } from '../core/area.js';
@@ -38,8 +39,9 @@ import './app.css';
 // "?raw" le pide a Vite el archivo como texto, para el botón de ejemplo.
 import csvEjemplo from '../../ejemplos/levantamiento-ejemplo.csv?raw';
 
-// Opciones iniciales de la superficie: sin lado máximo, visible y con bordes.
-const OPCIONES_SUPERFICIE = { ladoMaximo: 0, mostrar: true, malla: true };
+// Opciones iniciales de la superficie: sin lado máximo, visible y con bordes,
+// y sin líneas de quiebre (capasQuiebre = capas del dibujo que son de quiebre).
+const OPCIONES_SUPERFICIE = { ladoMaximo: 0, mostrar: true, malla: true, capasQuiebre: [] };
 // Curvas: menores cada 1 m y mayores cada 5 curvas (5 m), con su cota rotulada.
 const OPCIONES_CURVAS = { intervalo: 1, cadaMayor: 5, mostrar: true, rotulos: true };
 // Corte y lleno: la cota de diseño se guarda como texto (lo que escribe el usuario).
@@ -65,12 +67,23 @@ export default function App() {
   const [toqueY, setToqueY] = useState(null); // dónde empezó el dedo al deslizar el panel
 
   // ── Superficie TIN (Hito 2) ──
-  // Se recalcula sola cada vez que cambian los puntos o el lado máximo.
+  // Se recalcula sola cada vez que cambian los puntos, el lado máximo o
+  // las líneas de quiebre.
   // useMemo guarda el resultado para no triangular de nuevo en cada pantallazo.
   const [optSuperficie, setOptSuperficie] = useState(OPCIONES_SUPERFICIE);
+  // Líneas de quiebre: las líneas y polilíneas de las capas elegidas.
+  // Se pasan a texto (JSON) para que el TIN se recalcule solo cuando
+  // cambian ESAS líneas, y no con cualquier cambio del dibujo.
+  const textoQuiebres = useMemo(
+    () => JSON.stringify(quiebresDelDibujo(dibujo.entidades, optSuperficie.capasQuiebre)),
+    [dibujo.entidades, optSuperficie.capasQuiebre],
+  );
+  const capasConLineas = useMemo(() => lineasPorCapa(dibujo.entidades), [dibujo.entidades]);
   const tin = useMemo(
-    () => (puntos.length > 0 ? crearTIN(puntos, { ladoMaximo: optSuperficie.ladoMaximo }) : null),
-    [puntos, optSuperficie.ladoMaximo],
+    () => (puntos.length > 0
+      ? crearTIN(puntos, { ladoMaximo: optSuperficie.ladoMaximo, quiebres: JSON.parse(textoQuiebres) })
+      : null),
+    [puntos, optSuperficie.ladoMaximo, textoQuiebres],
   );
 
   // ── Curvas de nivel (Hito 3): se trazan sobre el TIN ──
@@ -118,7 +131,7 @@ export default function App() {
   const textoProyecto = () => proyectoATexto({
     nombre: nombreArchivo, puntos,
     entidades: dibujo.entidades, capas: dibujo.capas, capaActual: dibujo.capaActual,
-    superficie: { ladoMaximo: optSuperficie.ladoMaximo },
+    superficie: { ladoMaximo: optSuperficie.ladoMaximo, capasQuiebre: optSuperficie.capasQuiebre },
     curvas: { intervalo: optCurvas.intervalo, cadaMayor: optCurvas.cadaMayor },
     volumen: {
       ...(cotaDiseno != null ? { cotaDiseno } : {}),
@@ -174,7 +187,7 @@ export default function App() {
       setHayRecuperable(false); // ya se está trabajando en otro proyecto
     }, 500);
     return () => clearTimeout(t);
-  }, [puntos, nombreArchivo, dibujo.entidades, dibujo.capas, dibujo.capaActual, optSuperficie.ladoMaximo, optCurvas.intervalo, optCurvas.cadaMayor, cotaDiseno, optVolumen.area, soloArea]);
+  }, [puntos, nombreArchivo, dibujo.entidades, dibujo.capas, dibujo.capaActual, optSuperficie.ladoMaximo, optSuperficie.capasQuiebre, optCurvas.intervalo, optCurvas.cadaMayor, cotaDiseno, optVolumen.area, soloArea]);
 
   async function guardarProyecto() {
     const error = await guardarArchivo(nombreDeProyecto(nombreArchivo), textoProyecto());
@@ -391,6 +404,8 @@ export default function App() {
             <PanelSuperficie
               tin={tin} opciones={optSuperficie} alCambiar={setOptSuperficie}
               irAPuntos={() => elegirPaso('puntos')}
+              capasConLineas={capasConLineas} capas={dibujo.capas}
+              irADibujo={() => elegirPaso('dibujo')}
             />
           )}
 
