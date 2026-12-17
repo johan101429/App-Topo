@@ -1,10 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import {
   capasIniciales, crearCapa, renombrarCapa, eliminarCapa, cambiarCapa, entidadesVisibles, colorDe,
+  verTodas,
 } from './capas.js';
 import { proyectoATexto, textoAProyecto, nombreArchivo } from '../proyecto.js';
 
 describe('capas', () => {
+  it('prende y apaga todas las capas', () => {
+    const capas = [{ nombre: '0', color: '#fff', visible: true }, { nombre: 'VIA', color: '#f00', visible: false }];
+    expect(verTodas(capas, false).every((c) => !c.visible)).toBe(true);
+    expect(verTodas(capas, true).every((c) => c.visible)).toBe(true);
+    expect(capas[1].visible).toBe(false); // no cambia la lista original
+  });
+
   const base = capasIniciales();
 
   it('crea capas en mayúsculas y sin repetir', () => {

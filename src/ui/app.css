@@ -294,3 +294,34 @@ button:disabled { opacity: 0.45; cursor: default; }
   position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); margin: 0; pointer-events: none;
   background: rgba(27, 31, 36, 0.8); color: #fff; font-size: 12px; padding: 4px 10px; border-radius: 12px;
 }
+
+/* ── Botón "Capas" flotante (todos los pasos) ──
+   Va debajo del selector 2D/3D; en el paso Dibujo, a la derecha bajo la capa actual. */
+.menu-capas { position: absolute; left: 12px; top: 66px; z-index: 7; }
+.visor:has(.dibujo) .menu-capas { left: auto; right: 12px; }
+.menu-capas-boton {
+  min-height: 40px; padding: 0 14px; font-weight: 600; border: 0; border-radius: 10px;
+  background: #fff; color: var(--tinta); box-shadow: var(--sombra);
+}
+.menu-capas-boton small { font-weight: normal; color: #a15c00; }
+.menu-capas-lista {
+  position: absolute; top: 46px; left: 0; width: 250px; max-height: 60vh; overflow: auto;
+  display: flex; flex-direction: column; gap: 2px; padding: 8px 10px;
+  background: #fff; color: var(--tinta); border-radius: 10px; box-shadow: var(--sombra); font-size: 14px;
+}
+.visor:has(.dibujo) .menu-capas-lista { left: auto; right: 0; }
+.menu-capas-lista h4 { margin: 6px 0 2px; font-size: 12px; text-transform: uppercase; color: var(--tenue); }
+.menu-capas-fila { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.menu-capas-fila input { width: 20px; height: 20px; flex: none; }
+.menu-capas-fila .capa-nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-capas-fila small { color: var(--tenue); }
+.menu-capas-todas { display: flex; gap: 6px; }
+.menu-capas-todas button { flex: 1; min-height: 36px; font-size: 13px; }
+@media (max-width: 700px) {
+  .menu-capas { left: 8px; top: 62px; }
+  .visor:has(.dibujo) .menu-capas { right: 8px; top: 8px; }
+  .menu-capas-lista { width: min(260px, calc(100vw - 32px)); max-height: 50vh; }
+  /* Mientras se dibuja, el botón se esconde para dejar libre el plano. */
+  .app.dibujando .menu-capas { display: none; }
+}
+.menu-capas-fila .muestra-color { border-radius: 50%; }

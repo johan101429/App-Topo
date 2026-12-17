@@ -12,12 +12,14 @@
 //     y descripción en capas separadas (para poder apagarlas).
 //
 // IMPORTAR: usamos la librería dxf-parser y convertimos lo que
-// entendemos (LINE, LWPOLYLINE, POLYLINE, CIRCLE, ARC, TEXT, POINT) a
-// nuestras entidades. Lo demás se cuenta y se informa.
+// entendemos (LINE, LWPOLYLINE, POLYLINE, CIRCLE, ARC, ELLIPSE, TEXT,
+// MTEXT, POINT y DIMENSION) a nuestras entidades. Las elipses se vuelven
+// polilíneas y las cotas se dibujan con sus líneas, flechas y texto.
+// Lo demás se cuenta y se informa.
 // ─────────────────────────────────────────────────────────────
 import DxfParser from 'dxf-parser';
 import ACI from 'dxf-parser/dist/AutoCadColorIndex.js';
-import { crearLinea, crearPolilinea, crearCirculo, crearArco, crearTexto, trazosDe, textosDe } from './dibujo/entidades.js';
+import { crearLinea, crearPolilinea, crearCirculo, crearArco, crearTexto, crearCota, trazosDe, textosDe } from './dibujo/entidades.js';
 import { CAPA_0 } from './dibujo/capas.js';
 
 // Capas para los puntos del levantamiento en el DXF.
@@ -251,12 +253,159 @@ function punto(v, zFija) {
   return p;
 }
 
+/** Quita los códigos de formato de un MTEXT ("{\\fArial;\\H2.5;Hola}" → "Hola"). */
+export function textoPlano(t) {
+  return decodificar(String(t))
+    .replace(/\\P/g, ' ') // salto de párrafo → espacio (nuestros textos son de una línea)
+    .replace(/\\S([^^;]*)\^([^;]*);/g, '$1/$2') // fracciones apiladas
+    .replace(/\\[ACcFfHhQqTtWw][^;]*;/g, '') // fuente, altura, color, ancho...
+    .replace(/\\[LlOoKk]/g, '') // subrayado, tachado
+    .replace(/\\~/g, ' ')
+    .replace(/[{}]/g, '')
+    .replace(/%%[cC]/g, 'Ø').replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±')
+    .trim();
+}
+
+/** Vértices de una ELLIPSE (o un trozo de ella), en tramos rectos. */
+function verticesElipse(e) {
+  const c = e.center, M = e.majorAxisEndPoint; // M va del centro al extremo del eje mayor
+  const r = e.axisRatio ?? 1;
+  const m = { x: -M.y * r, y: M.x * r }; // eje menor: perpendicular, más corto
+  const t0 = e.startAngle ?? 0;
+  let t1 = e.endAngle ?? Math.PI * 2;
+  if (t1 <= t0) t1 += Math.PI * 2;
+  const completa = Math.abs(t1 - t0 - Math.PI * 2) < 1e-6;
+  const pasos = Math.max(8, Math.ceil(((t1 - t0) / (Math.PI * 2)) * 72));
+  const vs = [];
+  for (let k = 0; k <= pasos; k++) {
+    if (completa && k === pasos) break; // la cerrada no repite el primer punto
+    const t = t0 + ((t1 - t0) * k) / pasos;
+    vs.push({ x: c.x + M.x * Math.cos(t) + m.x * Math.sin(t), y: c.y + M.y * Math.cos(t) + m.y * Math.sin(t) });
+  }
+  return { vs, cerrada: completa };
+}
+
+/**
+ * Convierte una entidad del DXF a las nuestras (una o varias).
+ * Devuelve null si no la entendemos.
+ */
+function convertir(e, capa) {
+  switch (e.type) {
+    case 'LINE':
+      return [crearLinea(punto(e.vertices[0]), punto(e.vertices[1]), capa)];
+    case 'LWPOLYLINE': {
+      const vs = expandirBulges(e.vertices, e.shape).map((v) => punto(v, e.elevation));
+      return vs.length >= 2 ? [crearPolilinea(vs, !!e.shape, capa)] : null;
+    }
+    case 'POLYLINE': {
+      // Las mallas (polyface) no son líneas: se ignoran.
+      const vs = e.vertices.filter((v) => !v.polyfaceMeshVertex && !v.threeDPolylineMesh && v.faceA === undefined);
+      if (vs.length < 2) return null;
+      const lista = e.is3dPolyline ? vs.map((v) => punto(v)) : expandirBulges(vs, e.shape).map((v) => punto(v, 0));
+      return [crearPolilinea(lista, !!e.shape, capa)];
+    }
+    case 'CIRCLE':
+      return [crearCirculo(punto(e.center, 0), e.radius, capa)];
+    case 'ARC':
+      // dxf-parser entrega los ángulos en radianes; los guardamos en grados.
+      return [crearArco(punto(e.center, 0), e.radius, (e.startAngle * 180) / Math.PI, (e.endAngle * 180) / Math.PI, capa)];
+    case 'ELLIPSE': {
+      // No tenemos elipses: se convierte en una polilínea que la sigue de cerca.
+      if (!e.center || !e.majorAxisEndPoint) return null;
+      const { vs, cerrada } = verticesElipse(e);
+      return [crearPolilinea(vs, cerrada, capa)];
+    }
+    case 'SOLID': {
+      // Triángulos o cuadriláteros rellenos (las flechas de las cotas): su contorno.
+      const ps = (e.points ?? []).filter(Boolean);
+      if (ps.length < 3) return null;
+      // En un SOLID el 3.º y el 4.º punto van "cruzados".
+      const orden = ps.length === 4 ? [ps[0], ps[1], ps[3], ps[2]] : ps;
+      return [crearPolilinea(orden.map((v) => punto(v, 0)), true, capa)];
+    }
+    case 'TEXT': {
+      if (!e.text) return null;
+      const centrado = e.halign === 1 || e.halign === 4;
+      const pos = centrado && e.endPoint ? e.endPoint : e.startPoint;
+      return [crearTexto(punto(pos, 0), textoPlano(e.text), e.textHeight || 1, e.rotation || 0, capa, centrado ? 'centro' : 'izquierda')];
+    }
+    case 'MTEXT': {
+      const texto = textoPlano(e.text ?? '');
+      if (!texto || !e.position) return null;
+      const h = e.height || 1;
+      // Giro: por el vector de dirección si viene; si no, el ángulo (en grados).
+      const ang = e.directionVector ? (Math.atan2(e.directionVector.y, e.directionVector.x) * 180) / Math.PI : (e.rotation ?? 0);
+      // Punto de anclaje 1–9: fila (arriba, medio, abajo) y columna (izq., centro, der.).
+      const ap = e.attachmentPoint ?? 1;
+      const fila = Math.floor((ap - 1) / 3), col = (ap - 1) % 3;
+      // Bajamos el punto a la línea base del texto (nuestros textos se apoyan en ella).
+      const baja = fila === 0 ? h : fila === 1 ? h / 2 : 0;
+      const rad = (ang * Math.PI) / 180;
+      const pos = { x: e.position.x + Math.sin(rad) * baja, y: e.position.y - Math.cos(rad) * baja };
+      return [crearTexto(pos, texto, h, ang, capa, col === 1 ? 'centro' : 'izquierda')];
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * Convierte una DIMENSION (cota de AutoCAD).
+ * AutoCAD guarda el dibujo de cada cota en un bloque escondido ("*D12"):
+ * sus líneas, flechas y texto. Si el bloque existe, lo usamos tal cual
+ * (se ve igual que en AutoCAD). Si no, armamos una cota nuestra con
+ * los puntos que mide (solo para cotas lineales).
+ */
+function convertirCota(e, capa, bloques = {}, alturaTexto = 1) {
+  const bloque = e.block ? bloques[e.block] : null;
+  if (bloque?.entities?.length) {
+    // El bloque de una cota está en coordenadas reales; a veces lleva un desplazamiento.
+    const dx = e.insertionPoint?.x ?? 0, dy = e.insertionPoint?.y ?? 0;
+    const out = [];
+    for (const hija of bloque.entities) {
+      if (hija.type === 'POINT') continue; // puntos de definición (capa DEFPOINTS)
+      const r = convertir(hija, capa);
+      if (r) out.push(...r);
+    }
+    return dx || dy ? out.map((ent) => desplazar(ent, dx, dy)) : out;
+  }
+  // Sin bloque: cotas lineales (0 = girada, 1 = alineada).
+  const tipo = (e.dimensionType ?? 0) & 7;
+  const p1 = e.linearOrAngularPoint1, p2 = e.linearOrAngularPoint2, linea = e.anchorPoint;
+  if (tipo > 1 || !p1 || !p2 || !linea) return null;
+  const altura = alturaTexto;
+  if (tipo === 1) return [crearCota(punto(p1, 0), punto(p2, 0), punto(linea, 0), altura, capa)];
+  // Girada (horizontal, vertical...): se mide a lo largo de su ángulo.
+  const ang = ((e.angle ?? 0) * Math.PI) / 180;
+  const u = { x: Math.cos(ang), y: Math.sin(ang) };
+  const sobre = (p) => {
+    const t = (p.x - linea.x) * u.x + (p.y - linea.y) * u.y;
+    return { x: linea.x + u.x * t, y: linea.y + u.y * t };
+  };
+  const a = sobre(p1), b = sobre(p2);
+  return [crearCota(a, b, a, altura, capa)];
+}
+
+/** Copia de una entidad movida dx, dy. */
+function desplazar(ent, dx, dy) {
+  const m = (p) => ({ ...p, x: p.x + dx, y: p.y + dy });
+  const c = { ...ent };
+  if (c.a) c.a = m(c.a);
+  if (c.b) c.b = m(c.b);
+  if (c.linea) c.linea = m(c.linea);
+  if (c.centro) c.centro = m(c.centro);
+  if (c.posicion) c.posicion = m(c.posicion);
+  if (c.vertices) c.vertices = c.vertices.map(m);
+  return c;
+}
+
 /**
  * Lee el texto de un DXF.
+ * @param {{alturaTexto?: number}} opciones  altura para las cotas que no traen su dibujo
  * @returns {{ entidades, capas, puntos, resumen } | { error }}
  *   resumen: { importadas: {LINE: n, ...}, ignoradas: {INSERT: n, ...} }
  */
-export function importarDXF(texto) {
+export function importarDXF(texto, opciones = {}) {
   let dxf;
   try {
     dxf = new DxfParser().parseSync(texto);
@@ -284,53 +433,21 @@ export function importarDXF(texto) {
 
   for (const e of dxf.entities ?? []) {
     const capa = String(e.layer ?? CAPA_0).toUpperCase();
-    let nueva = null;
-    switch (e.type) {
-      case 'LINE':
-        nueva = crearLinea(punto(e.vertices[0]), punto(e.vertices[1]), capa);
-        break;
-      case 'LWPOLYLINE': {
-        const vs = expandirBulges(e.vertices, e.shape).map((v) => punto(v, e.elevation));
-        if (vs.length >= 2) nueva = crearPolilinea(vs, !!e.shape, capa);
-        break;
-      }
-      case 'POLYLINE': {
-        // Las mallas (polyface) no son líneas: se ignoran.
-        const vs = e.vertices.filter((v) => !v.polyfaceMeshVertex && !v.threeDPolylineMesh && v.faceA === undefined);
-        if (vs.length < 2) break;
-        const lista = e.is3dPolyline ? vs.map((v) => punto(v)) : expandirBulges(vs, e.shape).map((v) => punto(v, 0));
-        nueva = crearPolilinea(lista, !!e.shape, capa);
-        break;
-      }
-      case 'CIRCLE':
-        nueva = crearCirculo(punto(e.center, 0), e.radius, capa);
-        break;
-      case 'ARC':
-        // dxf-parser entrega los ángulos en radianes; los guardamos en grados.
-        nueva = crearArco(punto(e.center, 0), e.radius, (e.startAngle * 180) / Math.PI, (e.endAngle * 180) / Math.PI, capa);
-        break;
-      case 'TEXT':
-        // Los textos de las etiquetas de puntos se usan más abajo.
-        if (capa.startsWith('PUNTOS-')) continue;
-        if (!e.text) break;
-        {
-          const centrado = e.halign === 1 || e.halign === 4;
-          const pos = centrado && e.endPoint ? e.endPoint : e.startPoint;
-          nueva = crearTexto(punto(pos, 0), decodificar(e.text), e.textHeight || 1, e.rotation || 0, capa, centrado ? 'centro' : 'izquierda');
-        }
-        break;
-      case 'POINT':
-        // Un POINT con cota se toma como punto topográfico.
-        puntos.push({ p: `DXF${puntos.length + 1}`, n: e.position.y, e: e.position.x, z: e.position.z ?? 0, d: '' });
-        contar(importadas, e.type);
-        continue;
-      default:
-        // Los textos de las etiquetas de puntos se usan más abajo, no se cuentan como perdidos.
-        contar(ignoradas, e.type);
-        continue;
+    if (e.type === 'POINT') {
+      // Un POINT con cota se toma como punto topográfico.
+      puntos.push({ p: `DXF${puntos.length + 1}`, n: e.position.y, e: e.position.x, z: e.position.z ?? 0, d: '' });
+      contar(importadas, e.type);
+      continue;
     }
-    if (nueva) {
-      entidades.push(nueva);
+    // Los textos de las etiquetas de puntos se usan más abajo.
+    if (e.type === 'TEXT' && capa.startsWith('PUNTOS-')) continue;
+
+    let nuevas;
+    if (e.type === 'DIMENSION') nuevas = convertirCota(e, capa, dxf.blocks, opciones.alturaTexto);
+    else nuevas = convertir(e, capa);
+
+    if (nuevas && nuevas.length) {
+      entidades.push(...nuevas);
       contar(importadas, e.type);
     } else {
       contar(ignoradas, e.type);

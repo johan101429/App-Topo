@@ -108,4 +108,61 @@ describe('DXF', () => {
     expect(textos[1].posicion.x).toBeCloseTo(5);
     expect(tipos.filter((t) => t === 'linea')).toHaveLength(5); // la cota explotada
   });
+
+  // DXF tipo AutoCAD 2000+ con una elipse, un MTEXT y dos cotas
+  // (una con su bloque "*D1" y otra sin bloque).
+  const dxfAutoCAD = (() => {
+    const g = (...pares) => pares.join('\n');
+    return g(
+      '0', 'SECTION', '2', 'BLOCKS',
+      '0', 'BLOCK', '8', '0', '2', '*D1', '70', '1', '10', '0', '20', '0', '30', '0', '3', '*D1',
+      '0', 'LINE', '8', '0', '10', '0', '20', '3', '30', '0', '11', '10', '21', '3', '31', '0',
+      '0', 'SOLID', '8', '0', '10', '0', '20', '3', '30', '0', '11', '0.5', '21', '3.1', '31', '0', '12', '0.5', '22', '2.9', '32', '0', '13', '0.5', '23', '2.9', '33', '0',
+      '0', 'MTEXT', '8', '0', '10', '5', '20', '3.5', '30', '0', '40', '0.5', '71', '8', '1', '\\A1;10.00',
+      '0', 'POINT', '8', 'DEFPOINTS', '10', '0', '20', '0', '30', '0',
+      '0', 'ENDBLK', '8', '0',
+      '0', 'ENDSEC',
+      '0', 'SECTION', '2', 'ENTITIES',
+      '0', 'ELLIPSE', '8', 'ARBOLES', '10', '100', '20', '200', '30', '0', '11', '4', '21', '0', '31', '0', '40', '0.5', '41', '0', '42', '6.283185307179586',
+      '0', 'MTEXT', '8', 'TEXTOS', '10', '50', '20', '60', '30', '0', '40', '2', '71', '1', '1', '{\\fArial|b0;Lote\\P%%c 4}',
+      '0', 'DIMENSION', '8', 'COTAS', '2', '*D1', '10', '0', '20', '3', '30', '0', '11', '5', '21', '3.5', '31', '0', '70', '33', '13', '0', '23', '0', '33', '0', '14', '10', '24', '0', '34', '0',
+      '0', 'DIMENSION', '8', 'COTAS', '10', '0', '20', '-4', '30', '0', '70', '1', '13', '0', '23', '0', '33', '0', '14', '6', '24', '8', '34', '0',
+      '0', 'ENDSEC', '0', 'EOF', '',
+    );
+  })();
+
+  it('importa elipses como polilíneas', () => {
+    const r = importarDXF(dxfAutoCAD);
+    const elipse = r.entidades.find((e) => e.capa === 'ARBOLES');
+    expect(elipse.tipo).toBe('polilinea');
+    expect(elipse.cerrada).toBe(true);
+    // Eje mayor 4 m en X, eje menor 2 m en Y, centrada en (100, 200).
+    const xs = elipse.vertices.map((v) => v.x), ys = elipse.vertices.map((v) => v.y);
+    expect(Math.max(...xs)).toBeCloseTo(104); expect(Math.min(...xs)).toBeCloseTo(96);
+    expect(Math.max(...ys)).toBeCloseTo(202); expect(Math.min(...ys)).toBeCloseTo(198);
+    expect(r.resumen.ignoradas.ELLIPSE).toBeUndefined();
+  });
+
+  it('importa MTEXT sin códigos de formato', () => {
+    const r = importarDXF(dxfAutoCAD);
+    const t = r.entidades.find((e) => e.capa === 'TEXTOS');
+    expect(t.texto).toBe('Lote Ø 4');
+    expect(t.altura).toBe(2);
+    expect(t.posicion.y).toBeCloseTo(58); // anclado arriba: baja a la línea base
+  });
+
+  it('importa cotas: con su bloque o armándolas', () => {
+    const r = importarDXF(dxfAutoCAD, { alturaTexto: 0.5 });
+    const cotas = r.entidades.filter((e) => e.capa === 'COTAS');
+    // Del bloque: línea, flecha (polilínea cerrada) y texto; sin los puntos de definición.
+    expect(cotas.filter((e) => e.tipo === 'linea')).toHaveLength(1);
+    expect(cotas.filter((e) => e.tipo === 'polilinea')).toHaveLength(1);
+    expect(cotas.find((e) => e.tipo === 'texto').texto).toBe('10.00');
+    // Sin bloque (alineada): una cota nuestra que mide 10 m.
+    const propia = cotas.find((e) => e.tipo === 'cota');
+    expect(propia.b).toEqual({ x: 6, y: 8 });
+    expect(propia.altura).toBe(0.5);
+    expect(r.resumen.ignoradas.DIMENSION).toBeUndefined();
+    expect(r.resumen.importadas.DIMENSION).toBe(2);
+  });
 });
