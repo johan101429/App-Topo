@@ -1,15 +1,19 @@
 // ─────────────────────────────────────────────────────────────
 // ui/dibujo/BarraDibujo.jsx
-// Botones de herramientas + "línea de comandos" (como la de AutoCAD),
-// pensados para usarse con el dedo en el celular.
+// Herramientas flotantes sobre el plano (diseño "lienzo limpio"):
+// - barra de herramientas: a la izquierda en computador, abajo en celular;
+// - capa actual: arriba a la derecha (abajo a la derecha en celular);
+// - "línea de comandos" (como la de AutoCAD) abajo al centro, o arriba en celular.
+// Botones grandes, pensados para usarse con el dedo.
 // ─────────────────────────────────────────────────────────────
 import { useEffect, useRef, useState } from 'react';
+import Icono from '../Icono.jsx';
 import { TIPOS_REFERENCIA, NOMBRES_REFERENCIA } from '../../core/dibujo/referencias.js';
 
 const HERRAMIENTAS = [
-  { id: 'linea', texto: 'Línea' },
-  { id: 'polilinea', texto: 'Polilínea' },
-  { id: 'circulo', texto: 'Círculo' },
+  { id: 'linea', texto: 'Línea', icono: 'linea' },
+  { id: 'polilinea', texto: 'Polilínea', icono: 'polilinea' },
+  { id: 'circulo', texto: 'Círculo', icono: 'circulo' },
 ];
 
 const fmt = (x) => x.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -43,26 +47,34 @@ export default function BarraDibujo({ dibujo, alElegirHerramienta }) {
 
   return (
     <div className="dibujo">
-      <div className="dibujo-herramientas">
+      <div className="herramientas-flotantes" role="toolbar" aria-label="Herramientas de dibujo">
         {HERRAMIENTAS.map((h) => (
           <button key={h.id} type="button" aria-pressed={comando === h.id} onClick={() => alElegirHerramienta(h.id)}>
-            {h.texto}
+            <Icono nombre={h.icono} /><span>{h.texto}</span>
           </button>
         ))}
-        <button type="button" onClick={dibujo.deshacer} disabled={!dibujo.puedeDeshacer} title="Deshacer">↶</button>
-        <button type="button" aria-pressed={verRefs} onClick={() => setVerRefs(!verRefs)} title="Referencias a objetos">Imán</button>
-        <button type="button" aria-pressed={dibujo.orto} onClick={() => dibujo.setOrto(!dibujo.orto)}>Orto</button>
-        {/* Capa actual: los objetos nuevos se dibujan en ella. */}
-        <label className="dibujo-capa">
-          <span
-            className="muestra-color"
-            style={{ background: dibujo.capas.find((c) => c.nombre === dibujo.capaActual)?.color }}
-          />
-          <select value={dibujo.capaActual} onChange={(e) => dibujo.setCapaActual(e.target.value)} aria-label="Capa actual">
-            {dibujo.capas.map((c) => <option key={c.nombre} value={c.nombre}>{c.nombre}</option>)}
-          </select>
-        </label>
+        <span className="separador" />
+        <button type="button" onClick={dibujo.deshacer} disabled={!dibujo.puedeDeshacer}>
+          <Icono nombre="deshacer" /><span>Deshacer</span>
+        </button>
+        <button type="button" aria-pressed={verRefs} onClick={() => setVerRefs(!verRefs)} title="Referencias a objetos">
+          <Icono nombre="iman" /><span>Imán</span>
+        </button>
+        <button type="button" aria-pressed={dibujo.orto} onClick={() => dibujo.setOrto(!dibujo.orto)}>
+          <Icono nombre="orto" /><span>Orto</span>
+        </button>
       </div>
+
+      {/* Capa actual: los objetos nuevos se dibujan en ella. */}
+      <label className="dibujo-capa">
+        <span
+          className="muestra-color"
+          style={{ background: dibujo.capas.find((c) => c.nombre === dibujo.capaActual)?.color }}
+        />
+        <select value={dibujo.capaActual} onChange={(e) => dibujo.setCapaActual(e.target.value)} aria-label="Capa actual">
+          {dibujo.capas.map((c) => <option key={c.nombre} value={c.nombre}>{c.nombre}</option>)}
+        </select>
+      </label>
 
       {verRefs && (
         <div className="dibujo-refs">
@@ -106,11 +118,11 @@ export default function BarraDibujo({ dibujo, alElegirHerramienta }) {
             />
             <button type="button" onClick={() => insertar('@')}>@</button>
             <button type="button" onClick={() => insertar('<')}>&lt;</button>
-            <button type="submit">OK</button>
+            <button type="submit" className="principal">OK</button>
           </form>
 
           <div className="dibujo-acciones">
-            {comando !== 'circulo' && <button type="button" onClick={dibujo.terminar}>Terminar</button>}
+            {comando !== 'circulo' && <button type="button" className="principal" onClick={dibujo.terminar}>Terminar</button>}
             {comando !== 'circulo' && (
               <button type="button" onClick={() => dibujo.escribir('C')} disabled={dibujo.numPuntos < 3}>
                 Cerrar
