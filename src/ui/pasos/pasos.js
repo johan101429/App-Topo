@@ -1,0 +1,35 @@
+// ─────────────────────────────────────────────────────────────
+// ui/pasos/pasos.js
+// Los pasos (etapas) de trabajo de la app, en orden. La interfaz
+// muestra una pestaña por paso y, al elegir uno, solo sus opciones.
+// `listo: false` = todavía no está hecho (se muestra "Próximamente").
+// Cuando termines un hito, cambia su paso a `listo: true` y crea su panel.
+// ─────────────────────────────────────────────────────────────
+export const PASOS = [
+  {
+    id: 'puntos', nombre: 'Puntos', corto: 'Puntos', icono: 'puntos', listo: true,
+    explicacion: 'Abre el archivo de puntos del levantamiento (P, N, E, Z, D) y revísalos en 2D o 3D.',
+  },
+  {
+    id: 'superficie', nombre: 'Superficie', corto: 'Superficie', icono: 'superficie', listo: false,
+    explicacion: 'Unirá los puntos en triángulos (TIN) para formar el terreno.',
+  },
+  {
+    id: 'curvas', nombre: 'Curvas de nivel', corto: 'Curvas', icono: 'curvas', listo: false,
+    explicacion: 'Trazará las curvas de nivel cada cierto número de metros sobre la superficie.',
+  },
+  {
+    id: 'corte', nombre: 'Corte y lleno', corto: 'Volumen', icono: 'corte', listo: false,
+    explicacion: 'Calculará cuánta tierra hay que cortar o llenar para llegar a una cota de diseño.',
+  },
+  {
+    id: 'dibujo', nombre: 'Dibujo', corto: 'Dibujo', icono: 'polilinea', listo: true,
+    explicacion: 'Dibuja líneas, polilíneas y círculos sobre el levantamiento, con imán a los puntos.',
+  },
+  {
+    id: 'planos', nombre: 'Planos', corto: 'Planos', icono: 'plano', listo: false,
+    explicacion: 'Armará planos para imprimir o guardar en PDF.',
+  },
+];
+
+export const buscarPaso = (id) => PASOS.find((p) => p.id === id);
