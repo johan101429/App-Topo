@@ -2,7 +2,8 @@
 // core/proyecto.js
 // Guardar y abrir un proyecto completo en UN archivo de texto (JSON):
 // puntos del levantamiento + dibujo (entidades) + capas + opciones de
-// la superficie, de las curvas y la cota de diseño (el TIN, las curvas y
+// la superficie, de las curvas, la cota de diseño y el área de corte y
+// lleno (el TIN, las curvas y
 // los volúmenes no se guardan: se vuelven a calcular al abrir).
 //
 // El archivo lleva un "formato" y una "version" para que, si en el
@@ -72,6 +73,12 @@ export function textoAProyecto(texto) {
   // Cota de diseño del corte y lleno.
   const volumen = {};
   if (Number.isFinite(datos.volumen?.cotaDiseno)) volumen.cotaDiseno = datos.volumen.cotaDiseno;
+  // Área de cálculo (polígono en planta), si se marcó una.
+  const area = datos.volumen?.area;
+  if (Array.isArray(area) && area.length >= 3 && area.every((v) => Number.isFinite(v?.e) && Number.isFinite(v?.n))) {
+    volumen.area = area.map((v) => ({ e: v.e, n: v.n }));
+    volumen.soloArea = datos.volumen.soloArea !== false;
+  }
 
   return { proyecto: { nombre: datos.nombre ?? '', puntos, entidades, capas, capaActual, superficie, curvas, volumen } };
 }

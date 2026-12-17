@@ -126,7 +126,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .selector-vista button[aria-pressed='true'] { background: var(--tinta); color: #fff; }
 
 /* ── Herramientas de dibujo flotantes ── */
-.dibujo { position: absolute; inset: 0; pointer-events: none; } /* deja pasar los toques al plano... */
+.dibujo { position: absolute; inset: 0; pointer-events: none; z-index: 6; } /* deja pasar los toques al plano (y queda sobre los rótulos de curvas)... */
 .dibujo > * { pointer-events: auto; position: absolute; } /* ...salvo sobre las tarjetas */
 .herramientas-flotantes {
   left: 12px; top: 68px; display: flex; flex-direction: column; gap: 2px; padding: 6px;
@@ -262,3 +262,12 @@ button:disabled { opacity: 0.45; cursor: default; }
 .resultado-volumen .lleno { background: #e8f5e9; border-color: #43a047; }
 .resultado-volumen .lleno span { color: #1b5e20; }
 .resultado-volumen .balance, .resultado-volumen .ayuda { grid-column: 1 / -1; margin: 0; font-size: 14px; }
+
+/* ── Corte y lleno en un área elegida ── */
+.donde { border: 1px solid var(--borde); border-radius: 10px; padding: 6px 10px 10px; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.donde legend { font-size: 14px; font-weight: 600; padding: 0 4px; }
+.area-elegida { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; padding-left: 4px; border-left: 4px solid #ff9800; padding: 4px 0 4px 10px; }
+.area-elegida p { margin: 0; font-size: 14px; }
+.area-elegida .boton-texto { border: 0; background: none; color: var(--tenue); text-decoration: underline; align-self: flex-start; padding: 0; min-height: 36px; }
+.aviso-fuera { color: #a15c00; font-size: 13px; }
+.resultado-volumen .solo-area { grid-column: 1 / -1; margin: 0; color: #a15c00; font-weight: 600; }

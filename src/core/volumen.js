@@ -15,19 +15,38 @@
 // Si el diseño CORTA el triángulo (unas esquinas arriba y otras abajo),
 // primero se parte el triángulo por la línea de cota d, para separar
 // lo que es corte de lo que es lleno.
+//
+// Todas las funciones aceptan un ÁREA opcional (polígono en planta
+// [{e, n}, ...]): si se da, solo se cuenta el terreno dentro de ella
+// (ver core/area.js, que recorta el TIN con el polígono).
 // ─────────────────────────────────────────────────────────────
 import { numTriangulos, esquinas, areaPlanta } from './tin.js';
 import { puntoDeCruce } from './curvas.js';
+import { recortarTIN } from './area.js';
+
+/** Triángulos del terreno a usar: todos los del TIN, o solo lo que cae en el área. */
+export function triangulosDe(tin, area = null) {
+  if (area) return recortarTIN(tin, area);
+  const r = [];
+  for (let t = 0; t < numTriangulos(tin); t++) r.push(esquinas(tin, t));
+  return r;
+}
 
 /**
  * Parte cada triángulo del TIN en piezas que son SOLO corte o SOLO lleno.
  *
  * @param {object} tin         superficie de core/tin.js
  * @param {number} cotaDiseno  cota de diseño d (m)
+ * @param {Array<{e,n}>|null} area  solo dentro de este polígono (opcional)
  * @returns {Array<{tipo:'corte'|'lleno', a, b, c, area:number, volumen:number}>}
  *   a, b, c = esquinas {e, n, z}; volumen siempre positivo (m³).
  */
-export function piezasCorteLleno(tin, cotaDiseno) {
+export function piezasCorteLleno(tin, cotaDiseno, area = null) {
+  return piezasDeTriangulos(triangulosDe(tin, area), cotaDiseno);
+}
+
+/** Lo mismo, pero sobre una lista de triángulos [{e,n,z} ×3] ya preparada. */
+export function piezasDeTriangulos(triangulos, cotaDiseno) {
   const piezas = [];
   const agregar = (tipo, a, b, c) => {
     const area = areaPlanta(a, b, c);
@@ -36,8 +55,7 @@ export function piezasCorteLleno(tin, cotaDiseno) {
     piezas.push({ tipo, a, b, c, area, volumen: Math.abs(area * difProm) });
   };
 
-  for (let t = 0; t < numTriangulos(tin); t++) {
-    const tri = esquinas(tin, t);
+  for (const tri of triangulos) {
     // "Arriba" = terreno en o por encima del diseño (el mismo truco de >= de las curvas).
     const arriba = tri.map((p) => p.z >= cotaDiseno);
     const nArriba = arriba.filter(Boolean).length;
@@ -75,9 +93,14 @@ export function piezasCorteLleno(tin, cotaDiseno) {
  *   (positivo: sobra material; negativo: falta material);
  *   áreas en planta en m² (sirven para descapote).
  */
-export function corteYLleno(tin, cotaDiseno) {
+export function corteYLleno(tin, cotaDiseno, area = null) {
+  return sumarPiezas(piezasCorteLleno(tin, cotaDiseno, area));
+}
+
+/** Suma los volúmenes y áreas de unas piezas ya calculadas. */
+export function sumarPiezas(piezas) {
   const r = { corte: 0, lleno: 0, neto: 0, areaCorte: 0, areaLleno: 0 };
-  for (const p of piezasCorteLleno(tin, cotaDiseno)) {
+  for (const p of piezas) {
     if (p.tipo === 'corte') { r.corte += p.volumen; r.areaCorte += p.area; }
     else { r.lleno += p.volumen; r.areaLleno += p.area; }
   }
@@ -87,17 +110,19 @@ export function corteYLleno(tin, cotaDiseno) {
 
 /**
  * Cota de equilibrio: la cota de diseño con la que el corte es igual al
- * lleno (no sobra ni falta tierra). Se busca "partiendo a la mitad":
+ * lleno (no sobra ni falta tierra), en todo el terreno o dentro del área. Se busca "partiendo a la mitad":
  * si con una cota sobra material, la de equilibrio está más arriba.
  * @returns {number|null}
  */
-export function cotaDeEquilibrio(tin, precision = 0.001) {
-  if (numTriangulos(tin) === 0) return null;
+export function cotaDeEquilibrio(tin, precision = 0.001, area = null) {
+  // Los triángulos se recortan UNA vez y se reusan en cada intento.
+  const tris = triangulosDe(tin, area);
+  if (tris.length === 0) return null;
   let bajo = Infinity, alto = -Infinity;
-  for (const p of tin.puntos) { if (p.z < bajo) bajo = p.z; if (p.z > alto) alto = p.z; }
+  for (const tri of tris) for (const p of tri) { if (p.z < bajo) bajo = p.z; if (p.z > alto) alto = p.z; }
   while (alto - bajo > precision) {
     const medio = (bajo + alto) / 2;
-    if (corteYLleno(tin, medio).neto > 0) bajo = medio; // sobra: subir el diseño
+    if (sumarPiezas(piezasDeTriangulos(tris, medio)).neto > 0) bajo = medio; // sobra: subir el diseño
     else alto = medio;
   }
   return (bajo + alto) / 2;

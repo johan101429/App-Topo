@@ -23,9 +23,15 @@ export function leerCota(texto) {
  *   opciones     { cotaTexto, pintar, plano }
  *   alCambiar    recibe las opciones nuevas
  *   irASuperficie lleva al paso Superficie
+ *   infoArea     { area, conTerreno } m² del área elegida (o null)
+ *   objetos      objetos del dibujo que sirven como área: [{ id, nombre, area }]
+ *   alDibujarArea empieza a marcar el área en el plano
  */
-export default function PanelVolumen({ resultado, rangoZ, equilibrio, opciones, alCambiar, irASuperficie }) {
+export default function PanelVolumen({
+  resultado, rangoZ, equilibrio, opciones, alCambiar, irASuperficie, infoArea, objetos = [], alDibujarArea,
+}) {
   const cambiar = (campo, valor) => alCambiar({ ...opciones, [campo]: valor });
+  const soloArea = opciones.donde === 'area';
 
   if (!rangoZ) {
     return (
@@ -37,8 +43,53 @@ export default function PanelVolumen({ resultado, rangoZ, equilibrio, opciones, 
   }
 
   const cota = leerCota(opciones.cotaTexto);
+  // Parte del área que cae fuera del levantamiento (no tiene terreno para calcular).
+  const fuera = infoArea ? infoArea.area - infoArea.conTerreno : 0;
   return (
     <>
+      {/* ── Dónde calcular: todo el terreno o solo un área ── */}
+      <fieldset className="donde">
+        <legend>¿Dónde calcular?</legend>
+        <label className="opcion">
+          <input type="radio" name="donde" checked={!soloArea} onChange={() => cambiar('donde', 'todo')} />
+          Todo el terreno
+        </label>
+        <label className="opcion">
+          <input type="radio" name="donde" checked={soloArea} onChange={() => cambiar('donde', 'area')} />
+          Solo en un área que yo elija
+        </label>
+        {soloArea && (
+          <div className="area-elegida">
+            {infoArea ? (
+              <p>
+                Área elegida: <strong>{fmt(infoArea.area)} m²</strong>
+                {fuera > infoArea.area * 0.005 && (
+                  <span className="aviso-fuera"><br />{fmt(fuera)} m² quedan fuera del levantamiento y no se cuentan.</span>
+                )}
+              </p>
+            ) : (
+              <p className="ayuda">Marca el área tocando sus esquinas en el plano, o usa un objeto del dibujo.</p>
+            )}
+            <button type="button" className={infoArea ? '' : 'boton-principal'} onClick={alDibujarArea}>
+              {infoArea ? 'Marcar otra área' : 'Marcar área en el plano'}
+            </button>
+            {objetos.length > 0 && (
+              <label className="campo">
+                Usar un objeto del dibujo
+                <select value="" onChange={(e) => {
+                  const o = objetos.find((x) => x.id === e.target.value);
+                  if (o) cambiar('area', o.area);
+                }}>
+                  <option value="">Elegir polilínea cerrada o círculo…</option>
+                  {objetos.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
+                </select>
+              </label>
+            )}
+            {infoArea && <button type="button" className="boton-texto" onClick={() => cambiar('area', null)}>Quitar área</button>}
+          </div>
+        )}
+      </fieldset>
+
       <label className="campo">
         Cota de diseño (m)
         <input
@@ -54,8 +105,15 @@ export default function PanelVolumen({ resultado, rangoZ, equilibrio, opciones, 
         </button>
       )}
 
+      {soloArea && !infoArea && cota != null && (
+        <p className="ayuda">Falta marcar el área para ver el corte y lleno.</p>
+      )}
+      {resultado && infoArea && infoArea.conTerreno === 0 && (
+        <p className="errores">El área está fuera del levantamiento: no hay terreno para calcular.</p>
+      )}
       {resultado && (
         <div className="resultado-volumen">
+          {soloArea && infoArea && <p className="ayuda solo-area">Solo dentro del área elegida</p>}
           <div className="vol corte">
             <span>Corte</span>
             <strong>{fmt(resultado.corte)} m³</strong>
