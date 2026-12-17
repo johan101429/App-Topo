@@ -2,8 +2,8 @@
 // core/proyecto.js
 // Guardar y abrir un proyecto completo en UN archivo de texto (JSON):
 // puntos del levantamiento + dibujo (entidades) + capas + opciones de
-// la superficie y de las curvas (el TIN y las curvas no se guardan: se
-// vuelven a calcular al abrir).
+// la superficie, de las curvas y la cota de diseño (el TIN, las curvas y
+// los volúmenes no se guardan: se vuelven a calcular al abrir).
 //
 // El archivo lleva un "formato" y una "version" para que, si en el
 // futuro cambia la estructura, la app sepa leer los archivos viejos.
@@ -16,9 +16,9 @@ export const EXTENSION = '.apptopo.json';
 
 /**
  * Convierte el proyecto en texto para guardarlo.
- * @param {{nombre, puntos, entidades, capas, capaActual, superficie, curvas}} p
+ * @param {{nombre, puntos, entidades, capas, capaActual, superficie, curvas, volumen}} p
  */
-export function proyectoATexto({ nombre = '', puntos = [], entidades = [], capas = capasIniciales(), capaActual = CAPA_0, superficie = {}, curvas = {} }) {
+export function proyectoATexto({ nombre = '', puntos = [], entidades = [], capas = capasIniciales(), capaActual = CAPA_0, superficie = {}, curvas = {}, volumen = {} }) {
   return JSON.stringify({
     formato: FORMATO,
     version: VERSION,
@@ -30,6 +30,7 @@ export function proyectoATexto({ nombre = '', puntos = [], entidades = [], capas
     entidades,
     superficie,
     curvas,
+    volumen,
   });
 }
 
@@ -68,7 +69,11 @@ export function textoAProyecto(texto) {
   if (Number(datos.curvas?.intervalo) > 0) curvas.intervalo = Number(datos.curvas.intervalo);
   if (Number(datos.curvas?.cadaMayor) > 0) curvas.cadaMayor = Number(datos.curvas.cadaMayor);
 
-  return { proyecto: { nombre: datos.nombre ?? '', puntos, entidades, capas, capaActual, superficie, curvas } };
+  // Cota de diseño del corte y lleno.
+  const volumen = {};
+  if (Number.isFinite(datos.volumen?.cotaDiseno)) volumen.cotaDiseno = datos.volumen.cotaDiseno;
+
+  return { proyecto: { nombre: datos.nombre ?? '', puntos, entidades, capas, capaActual, superficie, curvas, volumen } };
 }
 
 /** Nombre sugerido para el archivo, a partir del nombre del levantamiento. */

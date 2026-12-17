@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { leerPNEZD, limites } from '../core/puntos.js';
 import { crearTIN, numTriangulos } from '../core/tin.js';
 import { curvasDeNivel, cuantasCurvas } from '../core/curvas.js';
+import { piezasCorteLleno, corteYLleno, cotaDeEquilibrio } from '../core/volumen.js';
 import VisorPuntos from './VisorPuntos.jsx';
 import { useDibujo } from './dibujo/useDibujo.js';
 import BarraDibujo from './dibujo/BarraDibujo.jsx';
@@ -26,6 +27,8 @@ import CapaSuperficie from './superficie/CapaSuperficie.jsx';
 import PanelSuperficie from './superficie/PanelSuperficie.jsx';
 import CapaCurvas from './curvas/CapaCurvas.jsx';
 import PanelCurvas from './curvas/PanelCurvas.jsx';
+import CapaVolumen from './volumen/CapaVolumen.jsx';
+import PanelVolumen, { leerCota } from './volumen/PanelVolumen.jsx';
 import './app.css';
 // "?raw" le pide a Vite el archivo como texto, para el botón de ejemplo.
 import csvEjemplo from '../../ejemplos/levantamiento-ejemplo.csv?raw';
@@ -34,6 +37,8 @@ import csvEjemplo from '../../ejemplos/levantamiento-ejemplo.csv?raw';
 const OPCIONES_SUPERFICIE = { ladoMaximo: 0, mostrar: true, malla: true };
 // Curvas: menores cada 1 m y mayores cada 5 curvas (5 m), con su cota rotulada.
 const OPCIONES_CURVAS = { intervalo: 1, cadaMayor: 5, mostrar: true, rotulos: true };
+// Corte y lleno: la cota de diseño se guarda como texto (lo que escribe el usuario).
+const OPCIONES_VOLUMEN = { cotaTexto: '', pintar: true, plano: true };
 
 const fmt = (x) => x.toLocaleString('es-CO', { maximumFractionDigits: 3 });
 
@@ -69,12 +74,23 @@ export default function App() {
     [tin, hayTIN, optCurvas.intervalo, optCurvas.cadaMayor],
   );
 
+  // ── Corte y lleno (Hito 4) contra una cota de diseño ──
+  const [optVolumen, setOptVolumen] = useState(OPCIONES_VOLUMEN);
+  const cotaDiseno = leerCota(optVolumen.cotaTexto);
+  const piezas = useMemo(
+    () => (hayTIN && cotaDiseno != null ? piezasCorteLleno(tin, cotaDiseno) : null),
+    [tin, hayTIN, cotaDiseno],
+  );
+  const volumen = useMemo(() => (piezas ? corteYLleno(tin, cotaDiseno) : null), [piezas]);
+  const equilibrio = useMemo(() => (hayTIN ? cotaDeEquilibrio(tin) : null), [tin, hayTIN]);
+
   // Todo lo que forma el proyecto, convertido a texto (core/proyecto.js).
   const textoProyecto = () => proyectoATexto({
     nombre: nombreArchivo, puntos,
     entidades: dibujo.entidades, capas: dibujo.capas, capaActual: dibujo.capaActual,
     superficie: { ladoMaximo: optSuperficie.ladoMaximo },
     curvas: { intervalo: optCurvas.intervalo, cadaMayor: optCurvas.cadaMayor },
+    volumen: cotaDiseno != null ? { cotaDiseno } : {},
   });
 
   // Pone en pantalla un proyecto leído (de un archivo o del autoguardado).
@@ -85,6 +101,7 @@ export default function App() {
     setSeleccionado(null);
     setOptSuperficie({ ...OPCIONES_SUPERFICIE, ...p.superficie });
     setOptCurvas({ ...OPCIONES_CURVAS, ...p.curvas });
+    setOptVolumen({ ...OPCIONES_VOLUMEN, cotaTexto: p.volumen?.cotaDiseno != null ? String(p.volumen.cotaDiseno) : '' });
     dibujo.cargar(p);
   }
 
@@ -118,7 +135,7 @@ export default function App() {
       setHayRecuperable(false); // ya se está trabajando en otro proyecto
     }, 500);
     return () => clearTimeout(t);
-  }, [puntos, nombreArchivo, dibujo.entidades, dibujo.capas, dibujo.capaActual, optSuperficie.ladoMaximo, optCurvas.intervalo, optCurvas.cadaMayor]);
+  }, [puntos, nombreArchivo, dibujo.entidades, dibujo.capas, dibujo.capaActual, optSuperficie.ladoMaximo, optCurvas.intervalo, optCurvas.cadaMayor, cotaDiseno]);
 
   async function guardarProyecto() {
     const error = await guardarArchivo(nombreDeProyecto(nombreArchivo), textoProyecto());
@@ -216,6 +233,7 @@ export default function App() {
   if (puntos.length) hechos.push('puntos');
   if (hayTIN) hechos.push('superficie');
   if (curvas?.length) hechos.push('curvas');
+  if (volumen) hechos.push('corte');
   if (dibujo.entidades.length) hechos.push('dibujo');
 
   return (
@@ -329,6 +347,15 @@ export default function App() {
             />
           )}
 
+          {pasoId === 'corte' && (
+            <PanelVolumen
+              resultado={volumen} equilibrio={equilibrio}
+              rangoZ={hayTIN && lim ? { min: lim.min.z, max: lim.max.z } : null}
+              opciones={optVolumen} alCambiar={setOptVolumen}
+              irASuperficie={() => elegirPaso('superficie')}
+            />
+          )}
+
           {pasoId === 'dibujo' && (
             <>
               <p className="ayuda">Elige una herramienta en la barra sobre el plano.</p>
@@ -374,6 +401,11 @@ export default function App() {
             ctx={escenaCtx} curvas={optCurvas.mostrar ? curvas : null} rotulos={optCurvas.rotulos}
             sobreSuperficie={optSuperficie.mostrar}
             tamano={lim ? Math.max(lim.max.e - lim.min.e, lim.max.n - lim.min.n, 1) : 100}
+          />
+          {/* Las zonas de corte y lleno solo se pintan en su paso. */}
+          <CapaVolumen
+            ctx={escenaCtx} piezas={pasoId === 'corte' && optVolumen.pintar ? piezas : null}
+            cotaDiseno={cotaDiseno} plano={optVolumen.plano} limites={lim}
           />
           <CapaDibujo
             ctx={escenaCtx}

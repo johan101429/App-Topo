@@ -250,3 +250,15 @@ button:disabled { opacity: 0.45; cursor: default; }
   color: #3e2723; background: rgba(255, 255, 255, 0.85); border-radius: 4px;
   padding: 1px 4px; font-size: 11px; font-weight: 700; line-height: 1.2; white-space: nowrap;
 }
+
+/* ── Corte y lleno ── */
+.resultado-volumen { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.resultado-volumen .vol { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 10px; border-left: 5px solid; }
+.resultado-volumen .vol span { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.resultado-volumen .vol strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.resultado-volumen .vol small { color: var(--tenue); font-size: 12px; }
+.resultado-volumen .corte { background: #fdecea; border-color: #e53935; }
+.resultado-volumen .corte span { color: #b71c1c; }
+.resultado-volumen .lleno { background: #e8f5e9; border-color: #43a047; }
+.resultado-volumen .lleno span { color: #1b5e20; }
+.resultado-volumen .balance, .resultado-volumen .ayuda { grid-column: 1 / -1; margin: 0; font-size: 14px; }

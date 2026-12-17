@@ -19,8 +19,8 @@ export const PASOS = [
     explicacion: 'Traza las curvas de nivel sobre la superficie cada cierto número de metros, con las mayores rotuladas.',
   },
   {
-    id: 'corte', nombre: 'Corte y lleno', corto: 'Volumen', icono: 'corte', listo: false,
-    explicacion: 'Calculará cuánta tierra hay que cortar o llenar para llegar a una cota de diseño.',
+    id: 'corte', nombre: 'Corte y lleno', corto: 'Volumen', icono: 'corte', listo: true,
+    explicacion: 'Calcula cuánta tierra hay que cortar o llenar para llegar a una cota de diseño.',
   },
   {
     id: 'dibujo', nombre: 'Dibujo', corto: 'Dibujo', icono: 'polilinea', listo: true,
